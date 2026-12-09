@@ -1,0 +1,89 @@
+// Notification centre and account settings.
+import { ic } from '../core/icons.js';
+import { esc, ago } from '../core/util.js';
+import { go, rerender } from '../core/router.js';
+import { header, empty, openForm, openSheet, confirmDialog, toast, registerActions, badge, avatar, usernameHTML } from '../core/ui.js';
+import { themePicker } from '../core/theme.js';
+import { installButton, isInstalled } from '../core/pwa.js';
+import { registerForms } from '../core/events.js';
+import { S, me, NOTIF_CATS, isLeader, positionOf, communityOf, communityName, logout } from '../core/store.js';
+import { signOutAccount, updateRemoteUsername, updateRemotePrefs, joinCommunity } from '../core/auth.js';
+
+const ICONS = { assignment: ['clipboard', 'gr'], announcement: ['megaphone', 'or'], timetable: ['calendar', ''], resource: ['book', ''], question: ['help', ''], answer: ['reply', 'or'], dm: ['chat', ''], mention: ['at', 'or'], application: ['users', 'or'], info: ['info', ''] };
+const TABS = [['all', 'All'], ['assignments', 'Assignments'], ['announcements', 'Announcements'], ['academics', 'Academics'], ['messages', 'Messages'], ['updates', 'Updates']];
+let tab = 'all', onlyUnread = false;
+
+export const notifications = {
+  render() {
+    const all = S.notifs[me().id] || [];
+    const l = all.filter((n) => (tab === 'all' || (NOTIF_CATS[n.type] || 'updates') === tab) && (!onlyUnread || !n.read));
+    const unread = all.filter((n) => !n.read).length;
+    return `${header({ title: 'Notifications', sub: unread ? `${unread} unread` : 'All caught up', actions: `<button class="btn ghost sm" data-a="n-unread">${onlyUnread ? 'Show all' : 'Unread only'}</button>${unread ? `<button class="btn outline sm" data-a="n-readall">Mark all read</button>` : ''}<a class="icon-btn" href="#/account" aria-label="Notification preferences">${ic('sliders', 20)}</a>` })}
+    <div class="tabs">${TABS.map(([k, t]) => `<button class="tab ${tab === k ? 'on' : ''}" data-a="n-tab" data-t="${k}">${t}</button>`).join('')}</div>
+    ${l.length ? `<div class="list">${l.map((n) => { const [i, c] = ICONS[n.type] || ['bell', '']; return `<button class="notif ${n.read ? '' : 'unread'}" data-a="n-open" data-id="${n.id}"><span class="li-ic ${c}">${ic(i, 20)}</span><span class="li-t"><b>${esc(n.title)}</b><small>${esc(n.body)}</small></span><span class="li-end" style="flex-direction:column;align-items:flex-end;gap:6px">${ago(n.ts)}${n.read ? '' : '<i class="unread-dot" style="margin:0"></i>'}</span></button>`; }).join('')}</div>` : empty({ icon: 'bell', title: onlyUnread ? 'No unread notifications' : 'No notifications here', text: 'New assignments, announcements, resources and messages will show up here.' })}`;
+  },
+};
+registerActions({
+  'n-tab': (el) => { tab = el.dataset.t; rerender(); },
+  'n-unread': () => { onlyUnread = !onlyUnread; rerender(); },
+  'n-readall': () => { (S.notifs[me().id] || []).forEach((n) => (n.read = true)); toast('All marked as read.', 'ok'); rerender(); },
+  'n-open': (el) => {
+    const n = (S.notifs[me().id] || []).find((x) => x.id === el.dataset.id);
+    if (!n) return; n.read = true;
+    go(n.route || (isLeader() ? '/leader' : '/home'));
+  },
+});
+
+/* ---------- account ---------- */
+const PREFS = [['assignments', 'Assignments', 'New assignments and deadlines'], ['announcements', 'Announcements', 'Notices from leaders'], ['academics', 'Academics', 'Resources, questions, answers, timetable'], ['messages', 'Messages', 'Private messages and inbox'], ['updates', 'Updates', 'Leader applications and community news']];
+
+export const account = {
+  render() {
+    const u = me(), c = communityOf(u), lead = isLeader(u);
+    return `${header({ title: 'Account' })}
+    <div class="rep-card">${avatar(u.username, 56)}<div class="grow"><b style="font-size:17px" class="wrap-any">${usernameHTML(u)}</b><br><small class="muted leader-position">${lead ? esc(positionOf(u)) : 'Student'}</small><br>${u.founding ? badge('Founding Leader', 'dark') : ''}</div><button class="btn outline sm" data-a="acc-name">${ic('edit', 14)} Edit</button></div>
+    <div class="card"><div class="kv"><span>Username</span><span>${usernameHTML(u)}</span></div><div class="kv"><span>School</span><span>${esc(u.school)}</span></div><div class="kv"><span>Department</span><span>${esc(u.dept)}</span></div><div class="kv"><span>Level</span><span>${u.level} Level</span></div><div class="kv"><span>Community</span><span>${esc(communityName(c))}</span></div>
+      ${lead ? `<div class="kv"><span>Leadership position</span><span>${esc(positionOf(u))}</span></div><div class="kv"><span>Status</span><span>${u.founding ? 'Founding Leader' : 'Approved leader'}</span></div>` : ''}
+      ${lead ? `<p class="muted" style="font-size:12.5px;margin-top:8px">Leaders are tied to the community they lead, so school, department and level can't be changed here.</p>` : `<div class="rowbtns"><button class="btn outline sm" data-a="acc-class">${ic('users', 16)} Change class</button></div>`}</div>
+    <div class="sec-h"><h2>Notification preferences</h2></div>
+    <div class="card">${PREFS.map(([k, t, s]) => `<label class="switch-row"><span><b>${t}</b><small>${s}</small></span><input type="checkbox" class="switch" data-a="pref" data-k="${k}" ${u.prefs[k] !== false ? 'checked' : ''}></label>`).join('')}</div>
+    <div class="sec-h"><h2>Appearance</h2></div><div class="card">${themePicker()}<p class="muted" style="font-size:12.5px;margin-top:8px">System follows your phone's light or dark setting.</p></div>
+    <div class="sec-h"><h2>Install app</h2></div><div class="card"><div class="row"><span class="li-ic or">${ic('phone', 20)}</span><span class="li-t grow"><b>${isInstalled() ? 'Installed' : 'Add to your home screen'}</b><small>${isInstalled() ? 'CLASS CONNECT is installed on this device.' : 'Open it full-screen like an app, even with a weak connection.'}</small></span>${installButton('btn orange sm')}</div></div>
+    <div class="sec-h"><h2>Your data</h2></div><div class="card"><p class="muted" style="font-size:13.5px">${S.sandbox ? 'You are viewing the example. Nothing here is saved.' : 'Your login and profile are managed by Supabase. This build does not yet synchronise all class messages, posts, assignments and resources across devices. When enabled, PDF and voice-note files are stored in the private GitHub repository; their class records still need cross-device synchronisation.'}</p></div>
+    <div class="stack" style="margin-top:6px"><button class="btn outline block" data-a="logout">${ic('logout', 18)} Log out</button><button class="btn danger-o block" data-a="acc-delete">${ic('trash', 18)} Delete account</button></div>`;
+  },
+};
+
+registerActions({
+  pref: async (el) => { if (S.sandbox) { me().prefs[el.dataset.k] = el.checked; return; } const previous = me().prefs[el.dataset.k]; me().prefs[el.dataset.k] = el.checked; try { await updateRemotePrefs(me().prefs); toast(`${el.checked ? 'Enabled' : 'Muted'} ${el.dataset.k} notifications.`, 'ok'); } catch (e) { me().prefs[el.dataset.k] = previous; el.checked = previous; toast(e.message || 'Could not save preference.', 'err'); } },
+  logout: async () => { if (await confirmDialog({ title: 'Log out?', message: 'You can log back in with your verified email address.', confirmLabel: 'Log out' })) { try { await signOutAccount(); logout(); go('/', { replace: true }); } catch (e) { toast(e.message || 'Could not log out.', 'err'); } } },
+  'acc-name': () => openForm({
+    title: 'Edit username', submitLabel: 'Save', values: { username: me().username },
+    fields: [{ name: 'username', label: 'Username', required: true, max: 20 }],
+    onSubmit: async (v) => {
+      if (!/^[A-Za-z0-9_.]{3,20}$/.test(v.username)) return { username: 'Use 3–20 letters, numbers, dots or underscores.' };
+      if (S.users.some((x) => x.id !== me().id && x.username.toLowerCase() === v.username.toLowerCase())) return { username: 'That username is already taken.' };
+      try { await updateRemoteUsername(v.username); me().username = v.username; toast('Username updated.', 'ok'); rerender(); } catch (e) { return { username: e.message || 'Could not update username.' }; }
+    },
+  }),
+  'acc-class': () => {
+    const u = me();
+    const list = S.communities.filter((c) => c.status === 'published' && c.id !== u.communityId);
+    if (!list.length) return toast('There are no other communities to move to yet.');
+    openForm({
+      title: 'Change class', intro: 'You can only move to a community that a leader has already created and published.', submitLabel: 'Move',
+      fields: [{ name: 'cid', label: 'Community', type: 'select', options: list.map((c) => ({ value: c.id, label: `${c.school} · ${c.dept} ${c.level}L` })) }],
+      onSubmit: async (v) => { const c = S.communities.find((x) => x.id === v.cid); try { await joinCommunity(c.id); toast(`Moved to ${communityName(c)}.`, 'ok'); go('/home'); } catch (e) { return { cid: e.message || 'Could not change community.' }; } },
+    });
+  },
+  'profile-menu': () => {
+    const u = me();
+    const s = openSheet(`<div class="sheet-h"><div class="row">${avatar(u.username, 44)}<div><b>${usernameHTML(u)}</b><br><small class="muted">${isLeader(u) ? esc(positionOf(u)) : 'Student'} · ${esc(communityName(communityOf(u)))}</small></div></div><button class="icon-btn" data-sheet-close aria-label="Close">${ic('close')}</button></div>
+      <h4 style="margin:6px 0 8px">Theme</h4>${themePicker()}
+      <div class="menu-list" style="margin-top:12px"><a class="menu-link" href="#/account" data-sheet-close>${ic('user', 20)}Account settings</a>${isInstalled() ? '' : `<button data-pwa data-a="pwa-install">${ic('download', 20)}Install app</button>`}<button class="danger" data-a="logout">${ic('logout', 20)}Log out</button></div>`);
+    s.el.addEventListener('click', (e) => { if (e.target.closest('[data-a="pwa-install"],[data-a="logout"]')) s.close(); });
+  },
+  'acc-delete': async () => {
+    toast('Account deletion is not yet self-service. Contact the CLASS CONNECT administrator to submit a deletion request.', 'err');
+  },
+});

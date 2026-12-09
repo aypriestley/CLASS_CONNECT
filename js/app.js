@@ -1,0 +1,104 @@
+// CLASS CONNECT — app entry: route table, access guards, rendering.
+import { setRoutes, start, go, match, here } from './core/router.js';
+import { shell } from './core/shell.js';
+import { ic } from './core/icons.js';
+import { header, empty, registerActions, toast, closeAllSheets } from './core/ui.js';
+import './core/events.js';
+import { stopAllVoice } from './core/voice.js';
+import { S, me, isLeader, isPending, can, communityOf } from './core/store.js';
+import { clearBlobCache, loadState, startAutosave } from './core/storage.js';
+import { initTheme } from './core/theme.js';
+import { initPwa } from './core/pwa.js';
+import { loadConfig, remoteOn } from './core/config.js';
+import { initAuth } from './core/auth.js';
+import { exitExample } from './core/sandbox.js';
+import * as pub from './views/public.js';
+import { setup } from './views/setup.js';
+import { home } from './views/home.js';
+import * as msg from './views/chat.js';
+import * as ac from './views/academics.js';
+import * as an from './views/announcements.js';
+import { assignments } from './views/assignments.js';
+import * as qa from './views/qa.js';
+import * as nt from './views/account.js';
+import * as ld from './views/leader.js';
+
+// Initialise remote authentication before rendering routes. Legacy local sessions are
+// deliberately not restored: they are not proof of a Supabase identity.
+async function boot() {
+  await loadConfig();
+  if (remoteOn()) clearBlobCache(); // remove any legacy on-device copies when private cloud files are enabled
+  await initAuth();
+  loadState(); // restores only this authenticated user's local content cache on this device
+  initTheme();
+  initPwa();
+  // Per-user device cache only; class records are not shared across devices yet.
+  startAutosave();
+}
+
+// [pattern, view, access]  access: 'public' | 'auth' | 'student' | 'leader'
+setRoutes([
+  ['/', pub.landing, 'public'], ['/account-type', pub.accountType, 'public'], ['/register/student', pub.registerStudent, 'public'],
+  ['/register/leader', pub.registerLeader, 'public'], ['/login', pub.loginView, 'public'], ['/directory', pub.directory, 'any'],
+  ['/status', pub.status, 'applicant'], ['/setup', setup, 'founder'],
+  ['/home', home, 'student'], ['/contact-rep', msg.contactRep, 'student'],
+  ['/chat', msg.chatHub, 'member'], ['/chat/general', msg.chat, 'member'], ['/chat/g/:id', msg.groupChat, 'member'],
+  ['/academics', ac.academics, 'member'], ['/resources/:id', ac.category, 'member'], ['/timetable', ac.timetable, 'member'], ['/info', ac.info, 'member'],
+  ['/announcements', an.announcements, 'member'], ['/announcements/:id', an.announcement, 'member'],
+  ['/assignments', assignments, 'member'],
+  ['/questions', qa.questions, 'member'], ['/questions/:id', qa.question, 'member'], ['/answers', qa.answers, 'member'], ['/answers/:id', qa.answerPage, 'member'],
+  ['/notifications', nt.notifications, 'member'], ['/account', nt.account, 'member'],
+  ['/leader', ld.dashboard, 'leader'], ['/leader/applications', ld.applications, 'leader'], ['/leader/members', ld.members, 'leader'], ['/leader/team', ld.team, 'leader'],
+  ['/leader/settings', ld.settings, 'leader'], ['/leader/inbox', msg.inbox, 'leader'], ['/leader/inbox/:id', msg.inboxThread, 'leader'],
+  ['/leader/lounge', msg.lounge, 'leader'], ['/leader/moderation', msg.moderation, 'leader'],
+]);
+
+const app = document.getElementById('app');
+
+const denied = (text) => `${header({ title: 'Access restricted', back: isLeader() ? '/leader' : '/home' })}${empty({ icon: 'lock', title: 'You do not have access', text })}`;
+
+/** Decides where the signed-in state is allowed to be. Returns a redirect path or null. */
+function guard(path, route) {
+  const u = me();
+  const a = route.access;
+  if (a === 'any') return null;
+  if (!u) return a === 'public' ? null : '/';
+  if (u.role === 'leader' && u.status !== 'active') return path === '/status' ? null : '/status';
+  const c = communityOf(u);
+  if (u.role === 'leader' && c?.status === 'setup') return path === '/setup' ? null : '/setup';
+  if (a === 'public') return u.role === 'leader' ? '/leader' : '/home';
+  if (a === 'applicant') return u.role === 'leader' ? '/leader' : '/home';
+  if (a === 'founder') return u.founding && c?.status === 'setup' ? null : '/leader';
+  if (a === 'student') return isLeader(u) ? (path === '/contact-rep' ? '/leader/inbox' : '/leader') : null;
+  if (a === 'leader') return isLeader(u) ? null : '/home';
+  return null;
+}
+
+function render() {
+  stopAllVoice();
+  closeAllSheets();
+  const path = here();
+  const m = match(path);
+  if (!m) { app.innerHTML = `<div class="plain"><div class="plain-in">${empty({ icon: 'alert', title: 'Page not found', text: 'That screen does not exist.', action: '<a class="btn primary" href="#/">Go home</a>' })}</div></div>`; return; }
+  const redirect = guard(path, m.route);
+  if (redirect) return go(redirect, { replace: true });
+  const view = m.route.view;
+  if (view.perm && !can(view.perm)) {
+    app.innerHTML = shell({}, denied('Ask the Founding Leader to grant you this permission in the Leadership team.'), path);
+    return;
+  }
+  const html = view.render(m.params);
+  if (view.shell === 'plain') app.innerHTML = html;
+  else app.innerHTML = shell(view, html, path);
+  const root = app.querySelector('.screen') || app;
+  if (!arguments[0]) { const t = app.querySelector('.screen') || app.firstElementChild; t?.classList.add('page-enter'); setTimeout(() => t?.classList.remove('page-enter'), 900); }
+  view.mount?.(root, m.params);
+  if (!arguments[0]) document.getElementById('main')?.scrollTo(0, 0);
+}
+
+registerActions({ 'exit-example': () => { exitExample(); go('/', { replace: true }); },
+  locked: () => toast("You don't have permission for that. Ask the Founding Leader.", 'err') });
+boot().then(() => start((rerender) => render.call(null, rerender))).catch((error) => {
+  const node = document.getElementById('app');
+  if (node) node.innerHTML = `<div class="plain"><div class="plain-in"><h1 class="page-t">CLASS CONNECT could not start</h1><p class="page-s">${String(error?.message || 'A startup error occurred.').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</p></div></div>`;
+});

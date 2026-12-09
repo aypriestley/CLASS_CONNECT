@@ -1,0 +1,132 @@
+// Leaders' dashboard: overview, applications, members, leadership team + permissions, community settings.
+import { ic } from '../core/icons.js';
+import { esc, ago, fmtDate, uid } from '../core/util.js';
+import { go, rerender } from '../core/router.js';
+import { header, empty, searchBox, openForm, openSheet, confirmDialog, toast, registerActions, badge, avatar, usernameHTML } from '../core/ui.js';
+import { S, PERMS, levelsInDept, me, communityOf, cdata, can, isFounder, positionOf, membersOf, userById, communityName, notify } from '../core/store.js';
+import { dmUnreadForLeader } from '../core/dmstate.js';
+import { installBanner } from '../core/pwa.js';
+import { themeToggle } from '../core/theme.js';
+
+const pendingList = () => S.users.filter((u) => u.communityId === me().communityId && u.role === 'leader' && u.status === 'pending');
+const leaders = () => S.users.filter((u) => u.communityId === me().communityId && u.role === 'leader' && u.status === 'active');
+
+const appRow = (u, act) => `<div class="li" style="flex-wrap:wrap">${avatar(u.username, 44)}<span class="li-t"><b>${usernameHTML(u)}</b><small>${esc(positionOf(u))} · ${u.level} Level</small><small>Applied ${ago(u.appliedAt || Date.now())}</small></span>
+  ${act ? `<span class="row"><button class="btn ok sm" data-a="app-ok" data-id="${u.id}">Approve</button><button class="btn danger-o sm" data-a="app-no" data-id="${u.id}">Reject</button></span>` : ''}</div>`;
+
+export const dashboard = {
+  render() {
+    const u = me(), c = communityOf(), d = cdata();
+    const pend = pendingList();
+    const tiles = [
+      ['/academics', 'book', 'Resources', 'resources'], ['/questions', 'help', 'Questions', 'questions'], ['/answers', 'reply', 'Answers', 'answers'],
+      ['/assignments', 'clipboard', 'Assignments', 'assignments'], ['/announcements', 'megaphone', 'Announcements', 'announcements'], ['/leader/inbox', 'inbox', 'Inbox', 'inbox'],
+      ['/leader/moderation', 'shield', 'Chat moderation', 'moderation'], ['/leader/lounge', 'lock', 'Leaders only', null], ['/leader/settings', 'sliders', 'Settings', 'settings'],
+    ];
+    return `${header({ title: 'Department Overview', sub: `${c.school} · ${communityName(c)}`, actions: themeToggle() + `<button class="avatar-btn" data-a="profile-menu" aria-label="Profile and settings">${avatar(u.username, 38)}</button>` })}
+    ${installBanner()}
+    <div class="stat-grid"><div class="stat"><span class="li-ic">${ic('users', 22)}</span><div><b>${membersOf(c.id).length}</b><small>Members</small></div></div><div class="stat"><span class="li-ic gr">${ic('book', 22)}</span><div><b>${d.resources.length}</b><small>Resources</small></div></div>
+    <div class="stat"><span class="li-ic or">${ic('clipboard', 22)}</span><div><b>${d.assignments.length}</b><small>Assignments</small></div></div><div class="stat"><span class="li-ic rd">${ic('inbox', 22)}</span><div><b>${dmUnreadForLeader()}</b><small>Unread chats</small></div></div></div>
+    <div class="two-col" style="margin-top:6px"><div>
+      <div class="sec-h"><h2>Pending Leader Applications</h2><a href="#/leader/applications">View All →</a></div>
+      ${pend.length ? `<div class="list">${pend.slice(0, 3).map((p) => appRow(p, can('applications'))).join('')}</div>${can('applications') ? '' : `<p class="muted" style="font-size:12.5px;margin-top:6px">You can see applications but can't decide on them.</p>`}` : empty({ icon: 'users', title: 'No pending applications', text: 'Other leaders who apply to this community will appear here.' })}
+      <div class="sec-h"><h2>Manage</h2></div>
+      <div class="tiles" style="margin-top:0;grid-template-columns:repeat(3,1fr)">${tiles.map(([h, i, t, p]) => { const ok = !p || can(p); return ok ? `<a class="tile" href="#${h}">${ic(i, 26)}<span>${t}</span></a>` : `<button class="tile locked" data-a="locked">${ic('lock', 26)}<span>${t}</span></button>`; }).join('')}</div>
+    </div><div><div class="sec-h"><h2>Leadership Team</h2><a href="#/leader/team">Manage →</a></div><div class="list">${leaders().map((l) => `<div class="li">${avatar(l.username, 40)}<span class="li-t"><b>${usernameHTML(l)}</b><small>${esc(positionOf(l))}</small></span>${l.founding ? badge('Founding', 'dark') : ''}</div>`).join('')}</div></div></div>`;
+  },
+};
+
+export const applications = {
+  perm: 'applications',
+  render() {
+    const pend = pendingList();
+    const rej = S.users.filter((u) => u.communityId === me().communityId && u.role === 'leader' && u.status === 'rejected');
+    return `${header({ title: 'Leader applications', sub: 'Pending leaders have no admin access until approved', back: '/leader' })}
+    ${pend.length ? `<div class="list">${pend.map((p) => appRow(p, true)).join('')}</div>` : empty({ icon: 'users', title: 'No pending applications', text: 'When another leader applies to this community, you will review them here.' })}
+    ${rej.length ? `<div class="sec-h"><h2>Rejected</h2></div><div class="list">${rej.map((p) => `<div class="li">${avatar(p.username, 40)}<span class="li-t"><b>${usernameHTML(p)}</b><small>${esc(positionOf(p))}</small></span>${badge('Rejected', 'rd')}</div>`).join('')}</div>` : ''}`;
+  },
+};
+
+export const team = {
+  render() {
+    const f = isFounder();
+    const ls = leaders();
+    return `${header({ title: 'Leadership team', sub: f ? 'Assign what each leader can do' : 'Approved leaders', back: '/leader' })}
+    ${f ? '' : `<div class="banner">${ic('lock', 20)}<span>Only the Founding Leader can change permissions.</span></div>`}
+    <div class="list">${ls.map((l) => { const n = l.founding ? PERMS.length : PERMS.filter((p) => l.perms?.[p.k]).length; return `<div class="li">${avatar(l.username, 44)}<span class="li-t"><b>${usernameHTML(l)} ${l.founding ? badge('Founding Leader', 'dark') : ''}</b><small>${esc(positionOf(l))} · ${l.founding ? 'All permissions' : n + ' of ' + PERMS.length + ' permissions'}</small></span>${f && !l.founding ? `<button class="btn outline sm" data-a="perm-edit" data-id="${l.id}">${ic('key', 14)} Permissions</button><button class="icon-btn sm danger" data-a="lead-remove" data-id="${l.id}" aria-label="Remove ${esc(l.username)}">${ic('trash', 16)}</button>` : ''}</div>`; }).join('')}</div>`;
+  },
+};
+
+export function permsSheet(id) {
+  const l = userById(id);
+  const s = openSheet(`<div class="sheet-h"><div><h3>Permissions</h3><small class="muted">${esc(l.username)} · ${esc(positionOf(l))}</small></div><button class="icon-btn" data-sheet-close aria-label="Close">${ic('close')}</button></div>
+  <div>${PERMS.map((p) => `<label class="switch-row"><span><b>${p.label}</b><small>${p.hint}</small></span><input type="checkbox" class="switch" data-k="${p.k}" ${l.perms?.[p.k] ? 'checked' : ''}></label>`).join('')}</div>
+  <div class="sheet-actions"><button class="btn ghost" data-sheet-close>Cancel</button><button class="btn primary" data-save>Save permissions</button></div>`, { wide: true });
+  s.el.querySelector('[data-save]').onclick = () => {
+    l.perms = {}; s.el.querySelectorAll('[data-k]').forEach((i) => (l.perms[i.dataset.k] = i.checked));
+    notify([l.id], { type: 'info', title: 'Your permissions changed', body: 'A leader updated what you can manage.', route: '/leader' });
+    s.close(); toast('Permissions saved.', 'ok'); rerender();
+  };
+}
+
+registerActions({
+  'app-ok': async (el) => {
+    const u = userById(el.dataset.id);
+    if (!can('applications') || u.status !== 'pending') return;
+    if (!(await confirmDialog({ title: `Approve ${u.username}?`, message: `They become a leader of ${communityName(communityOf())} with no permissions until you assign some.`, confirmLabel: 'Approve' }))) return;
+    u.status = 'active'; u.perms = {};
+    notify([u.id], { type: 'application', title: 'Application approved', body: `You are now a leader of ${communityName(communityOf())}.`, route: '/leader' });
+    toast(`${u.username} approved.`, 'ok');
+    rerender();
+    if (isFounder()) setTimeout(() => permsSheet(u.id), 150);
+  },
+  'app-no': async (el) => {
+    const u = userById(el.dataset.id);
+    if (!can('applications') || u.status !== 'pending') return;
+    if (!(await confirmDialog({ title: `Reject ${u.username}?`, message: 'They will keep student-level access only and can reapply.', confirmLabel: 'Reject', danger: true }))) return;
+    u.status = 'rejected';
+    notify([u.id], { type: 'application', title: 'Application not approved', body: 'Your leadership application was declined.', route: '/status' });
+    toast(`${u.username} rejected.`); rerender();
+  },
+  'perm-edit': (el) => permsSheet(el.dataset.id),
+  'lead-remove': async (el) => {
+    const u = userById(el.dataset.id);
+    if (await confirmDialog({ title: `Remove ${u.username} as leader?`, message: 'They become a student in this community and lose all admin access.', confirmLabel: 'Remove', danger: true })) { Object.assign(u, { role: 'student', position: null, perms: {} }); toast('Leader removed.', 'ok'); rerender(); }
+  },
+  locked: () => toast("You don't have permission for that. Ask the Founding Leader.", 'err'),
+});
+
+export const members = {
+  perm: 'members',
+  render() {
+    const l = membersOf(me().communityId).sort((a, b) => a.username.localeCompare(b.username));
+    return `${header({ title: 'Members', sub: `${l.length} active`, back: '/leader' })}${searchBox('Search members…', '#mem')}
+    <div id="mem"><div class="list">${l.map((u) => `<div class="member" data-q="${esc(u.username.toLowerCase())}">${avatar(u.username, 40)}<span class="grow"><b>${usernameHTML(u)}</b><br><small class="muted">${u.role === 'leader' ? esc(positionOf(u)) : 'Student'} · ${u.level} Level</small></span>${badge('Active', 'ok')}${u.role === 'student' && u.id !== me().id ? `<button class="btn outline sm" data-a="mem-remove" data-id="${u.id}">Remove</button>` : ''}</div>`).join('')}</div><p class="no-results muted" style="text-align:center;margin-top:16px" hidden>No members match.</p></div>`;
+  },
+};
+registerActions({
+  'mem-remove': async (el) => {
+    const u = userById(el.dataset.id);
+    if (await confirmDialog({ title: `Remove ${u.username}?`, message: 'They lose access to this community and its private messages.', confirmLabel: 'Remove member', danger: true })) { S.users = S.users.filter((x) => x !== u); delete S.notifs[u.id]; toast('Member removed.', 'ok'); rerender(); }
+  },
+});
+
+export const settings = {
+  perm: 'settings',
+  render() {
+    const c = communityOf();
+    const F = (k, t, s) => `<label class="switch-row"><span><b>${t}</b><small>${s}</small></span><input type="checkbox" class="switch" data-a="set-feature" data-k="${k}" ${c.features[k] ? 'checked' : ''}></label>`;
+    return `${header({ title: 'Community settings', sub: communityName(c), back: '/leader' })}
+    <div class="card"><div class="kv"><span>School</span><span>${esc(c.school)}</span></div><div class="kv"><span>Department</span><span>${esc(c.dept)}</span></div><div class="kv"><span>Level</span><span>${c.level} Level</span></div><div class="kv"><span>Description</span><span>${esc(c.description || 'None')}</span></div><div class="rowbtns"><button class="btn outline sm" data-a="set-desc">${ic('edit', 14)} Edit description</button></div></div>
+    <div class="sec-h"><h2>Sections</h2></div><div class="card">${F('questions', 'Questions', 'Leaders publish academic questions')}${F('answers', 'Answers', 'Students submit text or PDF answers')}${F('reviewAnswers', 'Review answers first', 'Only approved answers are visible to others')}${F('announcements', 'Announcements', 'Pinned notices with PDF attachments')}${F('ghost', 'Ghost Mode', 'Anonymous posting in General Chat')}</div>
+    <div class="sec-h"><h2>Levels in this department</h2></div><div class="card"><div class="lvl-chips">${levelsInDept(c.deptId).map((x) => `<span class="lvl-chip ${x.status === 'published' ? 'on' : ''}">${x.level} Level${x.id === c.id ? ' (yours)' : ''}</span>`).join('')}</div><p class="muted" style="font-size:12.5px;margin-top:8px">Other levels are created by their own class leaders.</p></div>
+    <div class="sec-h"><h2>Courses</h2></div><div class="card"><div class="row" style="flex-wrap:wrap">${c.courses.map((x) => `<span class="badge">${esc(x)}<button class="icon-btn sm" style="width:20px;height:20px" data-a="set-course-del" data-n="${esc(x)}" aria-label="Remove ${esc(x)}">${ic('close', 12)}</button></span>`).join('')}</div><div class="rowbtns"><button class="btn outline sm" data-a="set-course-add">${ic('plus', 14)} Add course</button></div></div>
+    <div class="sec-h"><h2>Library sections</h2></div><a class="btn outline block" href="#/academics">${ic('folder', 18)} Manage categories and PDFs</a>`;
+  },
+};
+registerActions({
+  'set-feature': (el) => { communityOf().features[el.dataset.k] = el.checked; toast('Saved.', 'ok'); },
+  'set-desc': () => openForm({ title: 'Description', values: { d: communityOf().description }, fields: [{ name: 'd', label: 'Description', type: 'textarea', rows: 3, max: 240 }], onSubmit: (v) => { communityOf().description = v.d; rerender(); } }),
+  'set-course-add': () => openForm({ title: 'Add course', submitLabel: 'Add', fields: [{ name: 'n', label: 'Course code or name', required: true, max: 24, minLen: 2 }], onSubmit: (v) => { const c = communityOf(); if (c.courses.some((x) => x.toLowerCase() === v.n.toLowerCase())) return { n: 'That course already exists.' }; c.courses = [...c.courses.filter((x) => x !== 'General'), v.n]; rerender(); } }),
+  'set-course-del': (el) => { const c = communityOf(); if (c.courses.length <= 1) return toast('Keep at least one course.', 'err'); c.courses = c.courses.filter((x) => x !== el.dataset.n); rerender(); },
+});

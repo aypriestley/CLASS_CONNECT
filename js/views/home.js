@@ -1,0 +1,37 @@
+// Student home: identity header, six core tiles, class representative card, recent announcements.
+import { ic, logoAvatar } from '../core/icons.js';
+import { esc, ago } from '../core/util.js';
+import { me, communityOf, cdata, classRep, positionOf, unreadCount, communityName } from '../core/store.js';
+import { avatar, badge, empty, usernameHTML } from '../core/ui.js';
+import { installBanner } from '../core/pwa.js';
+import { studentUnread } from '../core/dmstate.js';
+
+export const tile = (href, icon, label, cls = '', note = '') =>
+  `<a class="tile ${cls}" href="#${href}">${ic(icon, 28)}<span>${label}</span>${note ? `<span class="t-n">${note}</span>` : ''}</a>`;
+
+export const home = {
+  render() {
+    const u = me();
+    const c = communityOf(u);
+    const d = cdata();
+    const rep = classRep();
+    const n = unreadCount();
+    const open = d.assignments.filter((a) => a.due > Date.now()).length;
+    const ann = [...d.announcements].sort((a, b) => b.pinned - a.pinned || b.ts - a.ts).slice(0, 2);
+    const dm = studentUnread();
+    return `<div class="hero"><div class="hero-top">${logoAvatar(40)}<div class="grow"><b>CLASS CONNECT</b><br><small class="hero-sub">${esc(c.school)}</small></div>
+      <a class="icon-btn bell" href="#/notifications" aria-label="Notifications${n ? ', ' + n + ' unread' : ''}">${ic('bell', 24)}${n ? `<span class="n">${n}</span>` : ''}</a><button class="avatar-btn" data-a="profile-menu" aria-label="Profile and settings">${avatar(u.username, 38)}</button></div>
+      <h1>Welcome, ${esc(u.username)} 👋</h1><p>${esc(c.dept)} • ${c.level} Level</p></div>
+    <div class="tiles">${tile('/chat', 'chat', 'Chats')}${tile('/academics', 'book', 'Academic Resources')}${tile('/assignments', 'clipboard', 'Assignments', '', open ? `${open} open` : '')}
+      ${tile('/timetable', 'calendar', 'Timetable', 'or')}${tile('/info', 'info', 'Class Info')}${tile('/announcements', 'megaphone', 'Announcements', 'or')}</div>
+    ${installBanner() ? `<div style="margin-top:14px">${installBanner()}</div>` : ''}
+    <div class="sec-h"><h2>Class representative</h2></div>
+    ${rep ? `<div class="rep-card">${avatar(rep.username, 52)}<div class="grow"><b>${usernameHTML(rep)}</b><br><small class="muted">${esc(positionOf(rep))}</small></div><a class="btn orange sm" href="#/contact-rep">${ic('chat', 16)} Message${dm ? ` (${dm})` : ''}</a></div>` : empty({ icon: 'crown', title: 'No class representative yet' })}
+    <div class="list">
+      ${c.features.questions ? `<a class="li" href="#/questions"><span class="li-ic">${ic('help', 20)}</span><span class="li-t"><b>Questions</b><small>Academic questions from your leaders</small></span><span class="li-end">${ic('chevR', 18)}</span></a>` : ''}
+      ${c.features.answers ? `<a class="li" href="#/answers"><span class="li-ic or">${ic('reply', 20)}</span><span class="li-t"><b>Answers</b><small>Submit and view answers</small></span><span class="li-end">${ic('chevR', 18)}</span></a>` : ''}
+    </div>
+    <div class="sec-h"><h2>Recent Announcements</h2><a href="#/announcements">View All →</a></div>
+    ${ann.length ? `<div class="list">${ann.map((a) => `<a class="ann-row" href="#/announcements/${a.id}"><span class="li-ic or">${ic('megaphone', 20)}</span><span class="grow"><b>${esc(a.title)}</b><small class="clamp-1">${esc(a.body.slice(0, 90))}${a.body.length > 90 ? '…' : ''}</small></span><small>${a.pinned ? ic('pin', 13) + ' ' : ''}${ago(a.ts)}</small></a>`).join('')}</div>` : empty({ icon: 'megaphone', title: 'No announcements yet', text: 'Official notices from your leaders will appear here.' })}`;
+  },
+};
