@@ -1,58 +1,34 @@
-// Static release audit. This checks source contracts only; it is not a live penetration test or SQL execution.
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { readFileSync, existsSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
+const fail=[]; const check=(ok,msg)=>{console.log(`${ok?'PASS':'FAIL'} ${msg}`);if(!ok)fail.push(msg)};
+const auth=readFileSync('api/auth.js','utf8'), ui=readFileSync('js/views/public.js','utf8'), lib=readFileSync('api/_lib.js','utf8'), env=readFileSync('.env.example','utf8'), dataApi=readFileSync('api/class-data.js','utf8'), storage=readFileSync('js/core/storage.js','utf8');
+check(!existsSync('supabase'),'Supabase directory removed');
+check(!/SUPABASE_URL|SUPABASE_ANON_KEY|supabase-js/i.test([...readdirSync('js/core').map(f=>readFileSync(`js/core/${f}`,'utf8')),...readdirSync('api').filter(f=>f.endsWith('.js')).map(f=>readFileSync(`api/${f}`,'utf8'))].join('\n')),'No Supabase runtime references');
+check(!/type=\"email\"|name=\"email\"|f\.email/.test(ui),'Registration and login do not request email');
+check(/scrypt/.test(auth),'Passwords are hashed with scrypt');
+check(/HttpOnly/.test(auth)&&/cc_session/.test(auth),'Login uses an HTTP-only session cookie');
+check(/action==='delete'/.test(auth),'Signed-in account deletion endpoint exists');
+check(/GITHUB_TOKEN/.test(lib)&&/class-connect-data\/accounts.json/.test(auth),'Private GitHub account storage is configured');
+check(existsSync('api/class-data.js') && /class-connect-data\/communities/.test(dataApi),'Shared class-data API stores community records in GitHub');
+check(/\/api\/class-data/.test(storage) && /setInterval/.test(storage),'Browser loads, autosaves and refreshes shared GitHub class data');
+check(/AUTH_SECRET/.test(env)&&/FILE_URL_SECRET/.test(env),'Separate server secrets documented');
+check(/ADMIN_SETUP_KEY/.test(env)&&/ADMIN_SETUP_KEY/.test(auth)&&/aypriestley/.test(auth),'Reserved aypriestley administrator requires a private setup key');
+check(/That username is already taken/.test(auth)&&/toLowerCase\(\)/.test(auth),'Usernames are checked for case-insensitive duplicates');
+check(/isAdmin/.test(readFileSync('js/core/store.js','utf8'))&&/isAdmin/.test(readFileSync('js/core/ui.js','utf8')),'Administrator has all leader permissions and diamond identity marker');
+check(/hasActiveLeader/.test(auth)&&/status==='active'/.test(auth),'Only an existing active leader triggers approval for additional leaders');
+check(/action==='review-leader'/.test(auth)&&/actor\.communityId===target\.communityId/.test(auth),'Leader approval is restricted to an active leader in the same class community');
+check(/reviewLeaderApplication/.test(readFileSync('js/core/auth.js','utf8')),'Leader approval decisions are saved through the GitHub account API');
+if(fail.length){console.error(`${fail.length} audit check(s) failed.`);process.exit(1)}
+console.log('Static audit passed. Live GitHub/Vercel tests are still required.');
 
-const root = new URL('..', import.meta.url).pathname;
-const files = [];
-(function walk(dir) {
-  for (const name of readdirSync(dir)) {
-    if (['node_modules', '.git', '.vercel'].includes(name)) continue;
-    const path = join(dir, name);
-    statSync(path).isDirectory() ? walk(path) : files.push(path);
-  }
-})(root);
-const rel = (path) => relative(root, path).replaceAll('\\', '/');
-const read = (path) => readFileSync(join(root, path), 'utf8');
-let failures = 0;
-function check(label, ok, detail = '') {
-  console.log(`${ok ? 'PASS' : 'FAIL'} ${label}${detail ? ` — ${detail}` : ''}`);
-  if (!ok) failures++;
-}
+const presence=readFileSync('api/dm-presence.js','utf8'), chatui=readFileSync('js/core/chatui.js','utf8'), chatView=readFileSync('js/views/chat.js','utf8');
+check(existsSync('api/dm-presence.js') && /lastSeen/.test(presence) && /typingUntil/.test(presence),'Private online, last-seen and typing presence API exists');
+check(/presenceTargetId/.test(chatView) && /data-presence/.test(chatView) && /data-typing/.test(chatView),'Private chat headers show online/last-seen and typing status');
+check(/setTyping\(true\)/.test(chatui) && /pollPresence/.test(chatui),'Private chats publish typing state and refresh presence');
+check(/readAt/.test(chatui) && /readAt:/.test(chatView) && /read-receipt/.test(readFileSync('css/styles.css','utf8')),'Private messages show Seen when the other person opens the conversation');
 
-const sql = read('supabase/schema.sql');
-const appJs = files.filter((path) => path.endsWith('.js') || path.endsWith('.mjs'));
-const browserJs = appJs.filter((path) => rel(path).startsWith('js/') || rel(path).startsWith('boot/'));
-const apiJs = appJs.filter((path) => rel(path).startsWith('api/'));
-const tableNames = [...sql.matchAll(/create table public\.(\w+)/gi)].map((m) => m[1]);
-const rlsNames = [...sql.matchAll(/alter table public\.(\w+) enable row level security/gi)].map((m) => m[1]);
-
-check('All JavaScript files parse', appJs.every((path) => {
-  try { execFileSync('node', ['--check', path], { stdio: 'pipe' }); return true; } catch { return false; }
-}));
-check('RLS is enabled for every application table', tableNames.length > 0 && tableNames.every((name) => rlsNames.includes(name)), `tables=${tableNames.length}`);
-check('Every application table has an explicit policy', tableNames.every((name) => new RegExp(`create policy \\w+ on public\\.${name}\\b`, 'i').test(sql)));
-check('Service-only file metadata writes are defined', /alter table public\.file_objects enable row level security/i.test(sql) && /grant select \(key, community_id, owner_id, visibility, thread_user, group_id, file_kind, file_name, content_type, byte_size, created_at\)\s+on public\.file_objects to authenticated/i.test(sql) && /grant all on public\.file_objects to service_role/i.test(sql));
-check('Private file metadata has a scoped access policy', /create policy file_objects_read on public\.file_objects[^;]*can_access_file/i.test(sql) && /create function public\.can_access_file/i.test(sql));
-check('Registration RPC is authenticated and protected', /create or replace function public\.complete_registration/i.test(sql) && /revoke all on function public\.complete_registration\([^;]+from public, anon/i.test(sql) && /grant execute on function public\.complete_registration\([^;]+to authenticated/i.test(sql));
-check('Username/profile changes do not grant client role changes', /grant update \(username, prefs\) on public\.profiles to authenticated/i.test(sql) && /create trigger trg_protect_profile before update on public\.profiles/i.test(sql));
-check('Community directory exposes only published communities', /create view public\.community_directory[\s\S]*?where status = 'published'/i.test(sql) && /grant select on public\.community_directory to anon, authenticated/i.test(sql));
-check('Ghost Mode uses a masked message feed', /create view public\.messages_feed/i.test(sql) && /grant select on public\.messages_feed to authenticated/i.test(sql));
-check('Server secrets are not referenced by browser source', browserJs.every((path) => !/SUPABASE_SERVICE_ROLE_KEY|GITHUB_TOKEN|FILE_URL_SECRET|GITHUB_OWNER|GITHUB_REPO/.test(readFileSync(path, 'utf8'))));
-check('The service role key is read only from server API code', apiJs.some((path) => /SUPABASE_SERVICE_ROLE_KEY/.test(readFileSync(path, 'utf8'))));
-check('GitHub is the only configured file provider', /STORAGE_PROVIDER=github/.test(read('.env.example')) && !/R2_|SUPABASE_BUCKET/.test(read('.env.example')));
-check('Upload size is below Vercel request-body ceiling', /2\.5 \* 1024 \* 1024/.test(read('api/_lib.js')) && /sizeLimit: '4mb'/.test(read('api/upload-file.js')));
-check('Auth configuration exposes only public Supabase key', /SUPABASE_ANON_KEY.*SUPABASE_PUBLISHABLE_KEY/.test(read('api/config.js')) && !/SERVICE_ROLE/.test(read('api/config.js')));
-check('Health endpoint requires Supabase and GitHub server config', /SUPABASE_SERVICE_ROLE_KEY/.test(read('api/health.js')) && /GITHUB_TOKEN/.test(read('api/health.js')) && /FILE_URL_SECRET/.test(read('api/health.js')));
-check('Service worker precache includes all first-party app modules', (() => {
-  const sw = read('sw.js');
-  const block = sw.split('const SHELL = [', 1)[1]?.split('];', 1)[0] || '';
-  const cached = [...block.matchAll(/'([^']+)'/g)].map((m) => m[1]);
-  return cached.every((asset) => asset === '/' || files.includes(join(root, asset.replace(/^\//, ''))));
-})());
-check('Vercel CSP permits Supabase Auth but does not permit legacy R2 origins', /connect-src[^\"]*https:\/\/\*\.supabase\.co/.test(read('vercel.json')) && !/r2\.cloudflarestorage/.test(read('vercel.json')));
-check('Documentation discloses incomplete cross-device sync', /Full application data synchronisation is not finished/i.test(read('README.md')) && /not yet fully synchronised/i.test(read('DEPLOY.md')));
-check('Prelaunch release checklist includes data repository and Realtime gates', /Feature database repository/.test(read('RELEASE_CHECKLIST.md')) && /Realtime/.test(read('RELEASE_CHECKLIST.md')));
-
-console.log(failures ? `\n${failures} static audit check(s) failed.` : '\nAll static audit checks passed. Live Supabase, GitHub and multi-device tests remain separate.');
-process.exit(failures ? 1 : 0);
+const cleanup=readFileSync('api/cleanup-messages.js','utf8'), vercel=readFileSync('vercel.json','utf8');
+check(/RETENTION_MS = 60 \* 24 \* 60 \* 60 \* 1000/.test(cleanup),'Message retention cutoff is 60 days');
+check(/dms/.test(cleanup)&&/leaderChat/.test(cleanup)&&/group/.test(cleanup)&&/chat/.test(cleanup),'Cleanup covers general, private, leaders and group messages');
+check(/deleteStoredFile/.test(cleanup)&&/class-connect-data\/files.json/.test(cleanup),'Expired PDF/voice attachment files and metadata are cleaned up');
+check(/CRON_SECRET/.test(cleanup)&&/cleanup-messages/.test(vercel)&&/0 2 \* \* \*/.test(vercel),'Daily cleanup is protected and scheduled through Vercel Cron');

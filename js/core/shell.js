@@ -1,7 +1,7 @@
 // App shell: desktop sidebar + mobile bottom navigation, driven by the signed-in role.
 import { ic, logoFull } from './icons.js';
 import { esc } from './util.js';
-import { avatar } from './ui.js';
+import { avatar, usernameHTML } from './ui.js';
 import { themeToggle } from './theme.js';
 import { me, isLeader, can, unreadCount, S, communityOf, positionOf } from './store.js';
 import { dmUnreadForLeader } from './dmstate.js';
@@ -96,7 +96,7 @@ export function shell(view, inner, path) {
     .join('');
   return `<div class="shell">
     <aside class="side">${logoFull(34, true)}${side}
-      <button type="button" class="side-user" data-a="profile-menu" aria-label="Profile and settings">${avatar(u.username, 38)}<div class="grow"><b>${esc(u.username)}</b><span>${isLeader(u) ? esc(positionOf(u)) : 'Student'} · ${c ? c.level + 'L' : ''}</span></div></button></aside>
+      <button type="button" class="side-user" data-a="profile-menu" aria-label="Profile and settings">${avatar(u.username, 38)}<div class="grow"><b>${usernameHTML(u)}</b><span>${isLeader(u) ? esc(positionOf(u)) : 'Student'} · ${c ? c.level + 'L' : ''}</span></div></button></aside>
     <main class="main" id="main">${S.sandbox ? `<div class="mode-banner" role="status">${ic('info', 18)}<span>Example mode: sample data, nothing is saved.</span><button class="btn sm" data-a="exit-example">Exit example</button></div>` : ''}<div class="screen ${view.flush ? 'flush' : ''}">${inner}</div></main>
     ${showBottom ? `<nav class="bottom" aria-label="Primary">${tabs
       .map((t) => `<a class="${on(t, path) ? 'on' : ''}" href="#${t.href}">${ic(t.icon, 23)}<span>${t.label}</span>${t.badge ? `<span class="dot">${t.badge}</span>` : ''}</a>`)

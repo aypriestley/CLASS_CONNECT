@@ -37,6 +37,14 @@ export function mountChat(root, cfg) {
   const seen = new Set();
   const st = { reply: null, atts: [], ghost: false, rec: null, recState: 'idle', text: '', draft: null, loaded: false };
   const desktop = () => matchMedia('(min-width:860px)').matches;
+  let typingTimer = null, typingActive = false, presencePoll = null;
+  const presenceLine = el.querySelector('[data-presence]');
+  const typingLine = el.querySelector('[data-typing]');
+  const presenceRequest = (body) => fetch('/api/dm-presence', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
+  const setTyping = (on) => { if (!cfg.presenceTargetId || typingActive === on) return; typingActive = on; void presenceRequest({ action: 'typing', targetId: cfg.presenceTargetId, typing: on }); };
+  const seenText = (ts) => { if (!ts) return 'Last seen unavailable'; const mins = Math.max(0, Math.floor((Date.now() - ts) / 60000)); if (mins < 1) return 'Last seen just now'; if (mins < 60) return `Last seen ${mins}m ago`; const hrs = Math.floor(mins / 60); if (hrs < 24) return `Last seen ${hrs}h ago`; return `Last seen ${Math.floor(hrs / 24)}d ago`; };
+  const pollPresence = async () => { if (!cfg.presenceTargetId) return; try { const r = await fetch(`/api/dm-presence?userId=${encodeURIComponent(cfg.presenceTargetId)}`, { credentials: 'include', cache: 'no-store' }); const p = await r.json(); if (!r.ok) throw new Error(); if (presenceLine) presenceLine.textContent = p.online ? 'Online' : seenText(p.lastSeen); if (typingLine) { typingLine.hidden = !p.typing; typingLine.textContent = p.typing ? `${cfg.presenceTargetName || 'They'} is typing` : ''; } cfg.onPresencePoll?.(); } catch { if (presenceLine) presenceLine.textContent = 'Status unavailable'; if (typingLine) typingLine.hidden = true; } };
+  if (cfg.presenceTargetId) { void pollPresence(); presencePoll = setInterval(() => { if (!root.isConnected) { clearInterval(presencePoll); clearTimeout(typingTimer); setTyping(false); return; } void pollPresence(); }, 6000); }
 
   /* ---------- message list ---------- */
   const msgHTML = (m, all) => {
@@ -50,8 +58,10 @@ export function mountChat(root, cfg) {
     const q = m.replyTo && all.find((x) => x.id === m.replyTo);
     const quote = q ? `<div class="reply-q"><b>${esc(cfg.who(q).name)}</b><span>${esc(preview(q))}</span></div>` : '';
     const content = m.type === 'voice' ? vnHTML(m) : m.type === 'pdf' ? pdfChip(m.file) : `<div class="b-text">${richText(m.text)}</div>`;
+    const readAt = typeof cfg.readAt === 'function' ? Number(cfg.readAt() || 0) : 0;
+    const receipt = w.mine && readAt > Number(m.ts || 0) ? '<span class="read-receipt" aria-label="Seen">Seen</span>' : '';
     const name = w.mine && !w.ghost ? '' : `<div class="b-name">${!w.mine && w.role ? '<span class="leader-diamond" title="Approved leader" aria-label="Approved leader">💎</span>' : ''}${esc(w.mine ? 'You' : w.name)}${w.ghost ? `<span class="ghost-tag">${ic('ghost', 11)} ${w.mine ? 'Ghost' : 'Anonymous'}</span>` : ''}${w.role ? `<span class="role">${esc(w.role)}</span>` : ''}</div>`;
-    return `<div class="${cls}">${av}<div class="bubble" role="button" tabindex="0" data-c="bubble" data-id="${m.id}">${name}${quote}${content}<div class="b-time">${m.pinned ? `<span class="pin-tag">${ic('pin', 11)} Pinned</span>` : ''}${m.flagged && cfg.showFlags ? `<span class="badge or">${ic('flag', 11)} Reported</span>` : ''}${fmtTime(m.ts)}</div></div></div>`;
+    return `<div class="${cls}">${av}<div class="bubble" role="button" tabindex="0" data-c="bubble" data-id="${m.id}">${name}${quote}${content}<div class="b-time">${m.pinned ? `<span class="pin-tag">${ic('pin', 11)} Pinned</span>` : ''}${m.flagged && cfg.showFlags ? `<span class="badge or">${ic('flag', 11)} Reported</span>` : ''}${fmtTime(m.ts)}${receipt}</div></div></div>`;
   };
   const listHTML = () => {
     const all = cfg.getMessages();
@@ -128,6 +138,7 @@ export function mountChat(root, cfg) {
   const doSend = () => {
     const text = st.text.trim();
     if (!text && !st.atts.length) return;
+    clearTimeout(typingTimer); setTyping(false);
     let replyTo = st.reply?.id || null;
     const base = () => { const b = { replyTo, ghost: st.ghost && !!cfg.allowGhost }; replyTo = null; return b; };
     if (text) cfg.onSend({ ...base(), type: 'text', text });
@@ -142,6 +153,7 @@ export function mountChat(root, cfg) {
   el.addEventListener('input', (e) => {
     if (e.target.tagName !== 'TEXTAREA') return;
     st.text = e.target.value;
+    if (cfg.presenceTargetId) { if (st.text.trim()) { setTyping(true); clearTimeout(typingTimer); typingTimer = setTimeout(() => setTyping(false), 2200); } else { clearTimeout(typingTimer); setTyping(false); } }
     e.target.style.height = 'auto';
     e.target.style.height = Math.min(120, e.target.scrollHeight) + 'px';
     const slot = comp.querySelector('[data-sendslot]');
@@ -261,5 +273,5 @@ export function mountChat(root, cfg) {
     body.innerHTML = skeleton(6);
     setTimeout(() => { S.flags[key] = true; st.loaded = true; refresh(true); }, 420);
   }
-  return { refresh, st };
+  return { refresh, st, cleanup: () => { clearInterval(presencePoll); clearTimeout(typingTimer); setTyping(false); } };
 }

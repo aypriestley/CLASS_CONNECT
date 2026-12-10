@@ -1,4 +1,4 @@
-// GET endpoint for a short-lived signed file URL created only after Supabase RLS authorisation.
+// GET endpoint for a short-lived signed file URL created only after account and community authorisation.
 import { githubDownload, getFileMetadata, safeFileName, send, verifyFileSignature } from './_lib.js';
 export default async function handler(req, res) {
   if (req.method !== 'GET') { res.setHeader('allow', 'GET'); return send(res, 405, { error: 'Use GET.' }); }
@@ -10,7 +10,7 @@ export default async function handler(req, res) {
   try {
     const file = await getFileMetadata(key);
     if (!file) return send(res, 404, { error: 'File not found.' });
-    // Bind the temporary URL to the requested user, and only issue URLs after RLS checks.
+    // Bind the temporary URL to the requested user, and only issue URLs after access checks.
     // The uid is part of the signature and cannot be changed by the client.
     const data = await githubDownload(file.repo_path);
     res.statusCode = 200;

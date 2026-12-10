@@ -1,57 +1,26 @@
-# CLASS CONNECT — remaining backend work
+# Backend status
 
-## Implemented in this prelaunch build
+Implemented in this revision:
+- Supabase removed from runtime and deployment files.
+- Username + password registration and login, with scrypt password hashes and random salts.
+- HTTP-only signed login cookie with automatic session restoration.
+- Self-service account deletion while signed in.
+- Private GitHub account records through Vercel server functions.
+- Shared class records saved in GitHub per community, including chats, groups/direct-message records, announcements, assignments, questions/answers, timetable, resources, class information, reports, community settings and per-user notifications.
+- Browser loads shared class data after login, autosaves changes, and polls for other-device updates approximately every six seconds.
+- Private GitHub PDF and voice-note upload/download routes.
 
-- Supabase JS client uses the browser-safe publishable/anon key; service credentials are not shipped to the browser.
-- Email/password sign-up, verified-email flow, sign-in, session restoration and sign-out.
-- A profile-provisioning RPC creates the matching `profiles` row for a Supabase Auth user and handles student join / leader application / new Founding Leader community creation.
-- Profile hydration and the public school/department/community directory are loaded from Supabase.
-- Username and notification preference updates use the signed-in Supabase session.
-- Vercel file endpoints verify the Supabase access token, check active profile/community/channel membership, upload to a separate private GitHub repository and save a file metadata row in Supabase.
-- File downloads are authorised against `file_objects` RLS before a short-lived same-origin signed URL is issued. GitHub credentials remain server-only.
-- A per-account local cache preserves the existing nested class-content UI on the same device only. It does not sync across devices and is not a server database.
+Known limitations:
+- Each class's shared content is currently one JSON file capped at 850 KB. Simultaneous writes can conflict; the app detects a conflict and reloads the latest saved data, so the last unsaved change may need to be entered again.
+- GitHub is not a transactional or real-time database. This is a small pilot implementation, not a production-ready WhatsApp-scale backend.
+- Password reset is unavailable without email. A user who is logged out and has forgotten the password cannot prove account ownership to delete it.
+- Live GitHub/Vercel testing with two separate accounts/devices is still required before launch.
 
-## Still required before a real student launch
 
-### 1. Build the Supabase content repository
+## Leader registration approval
+The first active leader for a school + department + level community can register without approval. Further leader applications for that exact community are pending. Approval/rejection is handled by the server against the private GitHub account records and is allowed only to an active leader of the same community who has application-review permission (including its founding leader). Pending applicants do not receive leader access.
 
-Implement explicit repositories and screen loading/saving for every feature. The app's `S.data` nested state is a UI model, not a reliable server record. Do not upload it as one JSON snapshot or rely on the local cache as a database.
 
-| Existing app concept | Supabase table(s) |
-|---|---|
-| School / department / community | `schools`, `departments`, `communities` |
-| Profiles / roles / preferences | `profiles` |
-| General, leader, direct and group messages | `messages`, `chat_groups`, `messages_feed` |
-| Announcements, questions, assignments | `posts` |
-| Student answers and moderation | `answers` |
-| Academic categories and PDFs | `resource_categories`, `resources`, `file_objects` |
-| Timetable | `timetable_entries` |
-| Class information | `community_info` |
-| Notifications | `notifications` |
-| Message reports | `message_reports` |
+## Private chat presence
 
-Every create/update/delete must be a row-level database operation using the signed-in session. Map the UI fields to the SQL columns; enforce authorship, community IDs, leader permissions and Ghost Mode on the database side. Add pagination and query limits for messages and long lists.
-
-### 2. Add Realtime
-
-Subscribe only to records the current member is allowed to see. Reconnect after network loss; deduplicate events; handle out-of-order delivery; remove subscriptions on sign-out/community switch. Realtime must not expose raw Ghost Mode sender IDs or unrelated private conversations.
-
-### 3. Complete identity and account lifecycle
-
-Add a password-reset screen and verify its redirect flow. Add a supported account-deletion request or self-service deletion flow that also handles Auth and related records under a clear retention policy. Add privacy notice, terms, support contact and account-data export rules. Do not claim account deletion is implemented while the account screen still displays the administrator-contact notice.
-
-### 4. Validate SQL and backend permissions
-
-The current schema has not been run against a live PostgreSQL/Supabase project by this build. Apply it to a new empty test project, resolve every SQL error, and test the policies using separate Auth users. Directly call REST/RPC endpoints to test forbidden operations; UI hiding alone is not security.
-
-### 5. Test the entire file lifecycle
-
-Test upload, metadata insertion, authorised retrieval, denied retrieval, expired signatures, invalid MIME, oversized request, malformed base64, missing GitHub path, revoked GitHub token and failed Supabase metadata write. Confirm the private repository remains private. Add an administrator process for orphaned GitHub objects and deleted file metadata.
-
-### 6. Operations and reliability
-
-The in-memory rate limiter is best-effort per serverless instance, not a shared abuse-control service. Add a shared rate limit or Vercel Firewall rules. Monitor GitHub API quota, repository growth, Vercel Function usage and Supabase usage. Set backups, retention windows, incident contacts and token-rotation reminders. Test service-worker updates and offline states on Android devices.
-
-## Do not skip
-
-The prelaunch build is suitable for a technical walkthrough and controlled integration test. It is **not production-ready for student data** until the content repository, Realtime, live SQL/RLS checks and multi-device acceptance tests are complete.
+Private student-to-leader conversations display Online or Last seen, and show a typing indicator while the other person is composing. No read receipts are included. Presence is best-effort: the app refreshes a signed-in user's heartbeat once per minute, considers them online for up to 2.5 minutes after the last heartbeat, and checks the other participant's status about every six seconds. Presence and typing state use separate per-user JSON files in the private GitHub storage repository. GitHub is not a real-time presence service; these indicators can be delayed or unavailable and this implementation is for small-scale testing, not high-concurrency production.

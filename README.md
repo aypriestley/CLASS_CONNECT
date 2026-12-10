@@ -1,66 +1,51 @@
 # CLASS CONNECT
 
-**One school. Every class. Connected.**
+CLASS CONNECT uses a private GitHub repository as its storage backend through Vercel server functions. Supabase has been removed.
 
-A plain HTML, CSS and JavaScript progressive web app. There is no frontend build step. Vercel serves the static app and its serverless API routes.
+## What is stored in GitHub
+- **Accounts and login:** usernames, password hashes, account roles and class membership are saved in `class-connect-data/accounts.json`. Passwords are scrypt-hashed; raw passwords are never saved.
+- **Shared class content:** each class has a shared record at `class-connect-data/communities/<community-id>.json`. This stores general/group/direct chat records, announcements, assignments, questions and answers, timetable entries, resources/categories, class information, reports, group details, community settings and per-user notifications.
+- **Files:** PDFs and voice-note uploads are stored in the private repository, with access metadata in `class-connect-data/files.json`.
+- **Browser storage:** used only as a temporary/offline cache. GitHub is the shared source of truth. The app loads shared class data after login, saves changes automatically, and checks for updates from other devices about every six seconds.
 
-## Architecture in this release
+## Account behaviour
+- Registration and login use username + password. No email address is requested.
+- Passwords are stored as scrypt hashes with individual random salts.
+- A signed, HTTP-only cookie restores the login when the site is reopened. Logging out clears it.
+- A signed-in user can delete their own account. With no email collected, a forgotten password cannot be recovered if the user is already logged out.
 
-- **Supabase Auth:** email/password authentication, verified-email sign-up, session restore, sign-out and profile provisioning. The username remains the public identity.
-- **Supabase Database:** the SQL schema defines the relational data model and row-level security policies. The schema must be applied and tested in a real Supabase project before launch.
-- **Private GitHub repository:** PDFs and voice notes are uploaded through authenticated Vercel API routes. The GitHub token is server-side only. The app requests a short-lived download URL only after the API checks the caller's Supabase session and database file permissions.
-- **Vercel:** static hosting and the server-side API boundary.
+## Vercel environment variables
+Set these server-side in Vercel (Production, Preview and Development as needed):
 
-## Important release status
+| Variable | Value |
+|---|---|
+| `STORAGE_PROVIDER` | `github` |
+| `GITHUB_OWNER` | GitHub account or organisation owning the private storage repo |
+| `GITHUB_REPO` | `class-connect-private-files` |
+| `GITHUB_BRANCH` | `main` (or the actual default branch) |
+| `GITHUB_TOKEN` | Fine-grained token limited to that private repo, Contents read/write |
+| `AUTH_SECRET` | Random secret, at least 32 characters |
+| `FILE_URL_SECRET` | A different random secret, at least 32 characters |
+| `ADMIN_SETUP_KEY` | Private random key (at least 24 characters), used once to create `aypriestley` |
 
-**Authentication and private-file service are wired in the source. Full application data synchronisation is not finished.** The existing screens still work with the app's in-memory data model and an account-scoped local cache on the current device. Messages, announcements, resources, assignments, answers, timetable entries, group membership and notifications are not yet being read from and written to their Supabase tables as a complete cross-device repository; they are not real shared class records yet.
+Never put these secrets in frontend code or commit them. The main app repository and private storage repository must be separate.
 
-This archive is a backend-integration/prelaunch build suitable for technical review and a controlled demonstration after configuration. It is **not ready for a public student rollout** until the remaining database repository, Realtime, account recovery/deletion, live SQL/RLS checks and multi-device acceptance tests are complete. Do not enter real student or sensitive academic data before then.
-
-## Local checks
-
-Requires Node.js 18 or newer.
-
-```bash
-npm test
-python3 -m http.server 8123
-```
-
-Open `http://localhost:8123`. Python's server serves the static frontend only. The `/api/*` endpoints need Vercel deployment or `vercel dev`.
-
-```bash
-npm run audit       # static source checks; not a penetration test
-npm run test:api    # mocked/offline API checks
-```
-
-No local test can prove that the SQL executes in your Supabase project or that a private GitHub repository is configured correctly. Follow `DEPLOY.md` and `RELEASE_CHECKLIST.md`.
+## Important GitHub storage limits
+GitHub is a code-hosting/file API, not a real-time database like the backend used by WhatsApp. This implementation writes each class's shared content into one JSON file. Simultaneous edits can conflict; the app detects a conflict and reloads the latest saved class data, so the user may need to reapply the last change. The API also blocks a class data file from growing beyond 850 KB. This is suitable for a small test/pilot, not a large or busy production deployment. A true WhatsApp-like service for many students needs a database and real-time messaging service. Do not advertise this GitHub version as suitable for thousands of simultaneous users.
 
 ## Deploy
+1. Extract this ZIP and upload its contents to your main application repository.
+2. Import/connect that main application repository in Vercel.
+3. Add all **eight** environment variables above to the Vercel project.
+4. Redeploy.
+5. Open `/api/health`; it should return `ok: true` and an empty `missing` list.
+6. Test two separate accounts on two devices/browsers: send chats, create announcements, update timetable and upload/download files. Confirm both devices see the updates before inviting students.
 
-See `DEPLOY.md` for the exact Supabase, GitHub and Vercel setup. The main frontend repository and the private file repository must be separate:
 
-1. `class-connect` — application source, deployed on Vercel.
-2. `class-connect-private-files` — private repository containing user-uploaded PDFs and voice notes only.
+## Administrator account
+The reserved username is `aypriestley`. Set a private `ADMIN_SETUP_KEY` in Vercel before creating it. During Leader Registration, enter `aypriestley`; the administrator setup-key field will appear. The key is required to create the only administrator account. The account receives all current leader permissions in its own class community and displays a diamond before its username. Usernames are unique regardless of capitalization. The first active leader for a school + department + level class community can register without approval. Later leader applications for that same community remain pending until an active leader in that exact community who has application-review permission approves or rejects them. A leader from another department or level cannot approve the application.
 
-Never commit `.env`, `SUPABASE_SERVICE_ROLE_KEY`, `GITHUB_TOKEN` or `FILE_URL_SECRET`. The GitHub token and Supabase service-role key must be Vercel server environment variables only.
 
-## GitHub file constraints
+## Private chat presence
 
-- Maximum PDF or voice-note size: **2.5 MiB per file**.
-- Accepted types: PDF and supported audio formats (WebM, Ogg, MP4/M4A, MPEG, WAV and AAC).
-- Each upload creates a GitHub Contents API commit and a private metadata record in Supabase.
-- Files are not copied into the browser's persistent IndexedDB cache when GitHub mode is enabled.
-- Signed download links are short-lived bearer links. Do not post them publicly.
-- GitHub is acceptable for a limited pilot or prototype, not high-volume media delivery. Monitor repository size, API rate limits and download volume. Consider moving media storage to object storage as usage grows.
-
-## File map
-
-- `index.html`, `css/`, `js/`, `icons/`, `boot/` — browser app and PWA.
-- `js/core/auth.js` — Supabase Auth client and profile hydration.
-- `js/core/remote.js` — same-origin private-file API client.
-- `api/` — Vercel server-only config, authenticated upload/download and health endpoints.
-- `supabase/schema.sql` — schema, RLS policies and registration/file metadata functions.
-- `scripts/` — static audit and offline API tests.
-- `DEPLOY.md` — deployment instructions.
-- `BACKEND_COMPLETION.md` — remaining cross-device database work.
-- `PITCH_CHECKLIST.md` and `RELEASE_CHECKLIST.md` — honest demo and go-live test plans.
+Private student-to-leader conversations display Online or Last seen, and show a typing indicator while the other person is composing. No read receipts are included. Presence is best-effort: the app refreshes a signed-in user's heartbeat once per minute, considers them online for up to 2.5 minutes after the last heartbeat, and checks the other participant's status about every six seconds. Presence and typing state use separate per-user JSON files in the private GitHub storage repository. GitHub is not a real-time presence service; these indicators can be delayed or unavailable and this implementation is for small-scale testing, not high-concurrency production.

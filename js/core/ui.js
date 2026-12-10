@@ -13,7 +13,7 @@ export const richText = (t = '') => esc(t).replace(/@(Anonymous \d{3}|[A-Za-z0-9
 export const badge = (text, kind = '') => `<span class="badge ${kind}">${esc(text)}</span>`;
 
 /** Consistent public name: approved leaders receive the diamond marker; students never do. */
-export const usernameHTML = (u) => `${u?.role === 'leader' && u?.status === 'active' ? '<span class="leader-diamond" title="Approved leader" aria-label="Approved leader">💎</span>' : ''}${esc(u?.username || 'Member')}`;
+export const usernameHTML = (u) => `${(u?.isAdmin || (u?.role === 'leader' && u?.status === 'active')) ? '<span class="leader-diamond" title="Administrator / approved leader" aria-label="Administrator / approved leader">💎</span>' : ''}${esc(u?.username || 'Member')}`;
 
 export const empty = ({ icon = 'folder', title, text = '', action = '' }) =>
   `<div class="empty"><span class="empty-ic">${ic(icon, 28)}</span><h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ''}${action}</div>`;

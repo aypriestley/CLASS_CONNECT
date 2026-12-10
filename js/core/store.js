@@ -1,7 +1,6 @@
 // Application state, relationships and permissions.
 //   School -> Department -> Level -> Community
-// Identity/profile data comes from Supabase Auth; nested feature state currently has an account-scoped
-// per-device cache only. It is not a cross-device database synchronisation layer.
+// Accounts and shared class records are stored through the private GitHub repository API.
 import { uid, hash } from './util.js';
 
 export const LEVELS = [100, 200, 300, 400, 500, 600, 700];
@@ -73,13 +72,14 @@ export const me = () => S.users.find((u) => u.id === S.session) || null;
 export const userById = (id) => S.users.find((u) => u.id === id) || null;
 export const communityOf = (u = me()) => (u ? S.communities.find((c) => c.id === u.communityId) || null : null);
 export const cdata = (cid = me()?.communityId) => S.data[cid];
-export const isLeader = (u = me()) => !!u && u.role === 'leader' && u.status === 'active';
+export const isAdmin = (u = me()) => !!u && u.isAdmin === true;
+export const isLeader = (u = me()) => !!u && (u.isAdmin === true || (u.role === 'leader' && u.status === 'active'));
 export const isPending = (u = me()) => !!u && u.role === 'leader' && u.status === 'pending';
-export const can = (perm, u = me()) => isLeader(u) && (u.founding || !!u.perms?.[perm]);
-export const isFounder = (u = me()) => isLeader(u) && u.founding;
+export const can = (perm, u = me()) => isAdmin(u) || (isLeader(u) && (u.founding || !!u.perms?.[perm]));
+export const isFounder = (u = me()) => isAdmin(u) || (isLeader(u) && u.founding);
 export const membersOf = (cid) => S.users.filter((u) => u.communityId === cid && u.status === 'active');
 export const communityName = (c) => `${c.dept} ${c.level}L`;
-export const positionOf = (u) => (u.position === 'Other' ? u.customPosition || 'Leader' : u.position);
+export const positionOf = (u) => (u?.isAdmin ? 'Platform Administrator' : u?.position === 'Other' ? u.customPosition || 'Leader' : u?.position || 'Leader');
 export const classRep = (cid = me()?.communityId) => {
   const ls = S.users.filter((u) => u.communityId === cid && u.role === 'leader' && u.status === 'active');
   return ls.find((u) => u.position === 'Class Representative') || ls.find((u) => u.founding) || ls[0] || null;

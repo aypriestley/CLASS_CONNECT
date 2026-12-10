@@ -23,16 +23,15 @@ import * as qa from './views/qa.js';
 import * as nt from './views/account.js';
 import * as ld from './views/leader.js';
 
-// Initialise remote authentication before rendering routes. Legacy local sessions are
-// deliberately not restored: they are not proof of a Supabase identity.
+// Restore the signed-in account from the secure server cookie before rendering routes.
 async function boot() {
   await loadConfig();
   if (remoteOn()) clearBlobCache(); // remove any legacy on-device copies when private cloud files are enabled
   await initAuth();
-  loadState(); // restores only this authenticated user's local content cache on this device
+  await loadState(); // loads the shared class records from the private GitHub repository
   initTheme();
   initPwa();
-  // Per-user device cache only; class records are not shared across devices yet.
+  // GitHub is the shared class-data source; local storage is only an offline cache.
   startAutosave();
 }
 

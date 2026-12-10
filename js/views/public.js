@@ -18,10 +18,10 @@ const fld = (name, label, input, hint = '') => `<div class="field" data-field="$
 const top = (back) => `<div class="plain-top"><a class="icon-btn" href="#${back}" aria-label="Back">${ic('back')}</a>${logoFull(34)}${themeToggle()}</div>`;
 const opts = (list, val, ph) => `<option value="">${esc(ph)}</option>${list.map((o) => `<option value="${esc(o.v)}" ${String(o.v) === String(val) ? 'selected' : ''}>${esc(o.l)}</option>`).join('')}`;
 const clearErr = (f) => { f.querySelectorAll('.err').forEach((e) => (e.hidden = true)); f.querySelectorAll('.has-err').forEach((e) => e.classList.remove('has-err')); };
-const emailField = () => fld('email', 'Email address', '<input id="f_email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" required>', 'Used for secure Supabase sign-in and important account notices. Your username remains your public name.');
+
 const pwField = (label = 'Password') => fld('password', label, '<input id="f_password" name="password" type="password" autocomplete="new-password" placeholder="At least 8 characters" required>', 'Use at least 8 characters with a letter and a number.');
 const authNotice = () => !authConfigured()
-  ? `<div class="banner wn" role="status">${ic('info',18)}<span>Supabase sign-in is not configured yet. Add the Supabase environment variables in Vercel before enabling registrations.</span></div>`
+  ? `<div class="banner wn" role="status">${ic('info',18)}<span>GitHub account storage is not configured yet. Add the private GitHub storage settings in Vercel.</span></div>`
   : (authStatusMessage() ? `<div class="banner wn" role="status">${ic('alert',18)}<span>${esc(authStatusMessage())}</span></div>` : '');
 
 /* ---------- landing ---------- */
@@ -35,7 +35,7 @@ export const landing = {
       <h1 class="display">One school.<br>Every class.<br><em>Connected.</em></h1>
       <p class="subtitle">Your complete academic communication platform. Connect with your classmates, access resources and stay organized.</p>
       <div class="land-actions"><a class="btn orange lg" href="#/account-type">Sign Up</a><a class="btn outline lg" href="#/login">Log In</a></div>
-      <div class="banner wn" role="note" style="margin-top:16px;max-width:470px">${ic('info', 18)}<span><b>Secure account setup.</b> Sign-in uses Supabase. Class content sync and realtime features must pass the release checks before real classes are onboarded.</span></div>
+      <div class="banner wn" role="note" style="margin-top:16px;max-width:470px">${ic('info', 18)}<span><b>Secure account setup.</b> Accounts use usernames and passwords. Your session stays active until you log out.</span></div>
       <p class="land-links"><a href="#/directory">${ic('globe', 16)} Browse schools</a><span>·</span><button class="link-btn" data-a="example-open">${ic('eye', 16)} Explore an example</button></p>
       <div class="mini-grid"><div class="mini">${ic('chat', 24)}General Chat</div><div class="mini">${ic('book', 24)}Resources</div><div class="mini">${ic('clipboard', 24)}Assignments</div></div>
     </div>
@@ -90,10 +90,9 @@ export const registerStudent = {
     ${none ? `<div class="card empty" style="margin-bottom:14px"><span class="empty-ic">${ic('globe', 28)}</span><h3>No communities yet</h3><p>Students can only join communities that class leaders have created. Ask your class representative to register as a leader first, or register as one if that is you.</p><a class="btn orange sm" href="#/register/leader">Register as a leader</a></div>` : `
     <form data-form="register-student" novalidate>
       ${fld('username', 'Username', '<input id="f_username" name="username" maxlength="20" pattern="[A-Za-z0-9_.]{3,20}" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="e.g. JohnDoe">', '3–20 letters, numbers, dots or underscores.')}
-      ${emailField()}
-      <div id="sel">${studentSelects()}</div><div id="match">${studentPanel()}</div>
+            <div id="sel">${studentSelects()}</div><div id="match">${studentPanel()}</div>
       ${pwField('Create a password')}
-      <button class="btn primary block" type="submit" ${authConfigured() ? '' : 'disabled'}>Join Community</button></form>`}
+      <button class="btn primary block" type="submit" >Join Community</button></form>`}
     <p class="muted" style="text-align:center;font-size:13.5px;margin-top:18px">Already registered? <a href="#/login"><b>Log in</b></a></p></div></div>`;
   },
 };
@@ -103,10 +102,10 @@ registerChanges({
     if (el.name === 'schoolId') { st.schoolId = el.value; st.deptId = ''; st.level = ''; }
     if (el.name === 'deptId') { st.deptId = el.value; st.level = ''; }
     if (el.name === 'level') st.level = el.value;
-    const keep = { u: f.username.value, p: f.password.value, e: f.email.value };
+    const keep = { u: f.username.value, p: f.password.value };
     f.querySelector('#sel').innerHTML = studentSelects();
     f.querySelector('#match').innerHTML = studentPanel();
-    f.username.value = keep.u; f.password.value = keep.p; f.email.value = keep.e;
+    f.username.value = keep.u; f.password.value = keep.p;
     f.querySelector('#' + (el.name === 'schoolId' ? 'f_deptId' : el.name === 'deptId' ? 'f_level' : 'f_level'))?.focus?.();
   },
   'reg-position': (el) => { el.closest('form').querySelector('[data-other]').hidden = el.value !== 'Other'; },
@@ -141,15 +140,16 @@ function liveHint(f) {
   }
   if (r.sName && r.dName && r.level && !blocked) {
     const exists = r.schoolRec && r.deptRec ? findCommunity(r.schoolRec.id, r.deptRec.id, r.level) : null;
-    html += exists
-      ? `<div class="banner wn">${ic('hourglass', 20)}<div><b>${esc(exists.dept)} ${r.level} Level already exists</b><br>Your application goes to its existing leaders for approval. You will have no admin access until approved.</div></div>`
-      : `<div class="banner">${ic('crown', 20)}<div><b>You'll be the Founding Leader</b><br>This creates the ${esc(r.dName)} ${r.level} Level community and opens the setup wizard.</div></div>`;
+    html += exists?.hasActiveLeader
+      ? `<div class="banner wn">${ic('hourglass', 20)}<div><b>${esc(exists.dept)} ${r.level} Level already has an active leader</b><br>Your application goes to an active leader of this same class community for approval. You will have no leader access until approved.</div></div>`
+      : `<div class="banner">${ic('crown', 20)}<div><b>You'll be the Founding Leader</b><br>No active leader exists for this ${esc(r.dName)} ${r.level} Level community, so you can establish it without approval.</div></div>`;
   }
   f.querySelector('#match').innerHTML = html;
   return { blocked, r };
 }
 registerInputs({
   'lead-live': (el) => { if (el.name === 'school') ov.school = false; if (el.name === 'dept') ov.dept = false; liveHint(el.closest('form')); },
+  'admin-name': (el) => { const box = el.closest('form')?.querySelector('#admin-key-field'); if (box) box.hidden = el.value.trim().toLowerCase() !== 'aypriestley'; },
 });
 registerActions({
   'use-school': (el) => { const f = el.closest('form'); f.school.value = el.dataset.v; ov.school = false; liveHint(f); },
@@ -163,16 +163,16 @@ export const registerLeader = {
     ov.school = ov.dept = false;
     return `<div class="plain"><div class="plain-in">${top('/account-type')}<h1 class="page-t">Leader Registration</h1><p class="page-s">Establish your class community, or apply to lead an existing one</p>${authNotice()}
     <form data-form="register-leader" novalidate>
-      ${fld('username', 'Username', '<input id="f_username" name="username" maxlength="20" pattern="[A-Za-z0-9_.]{3,20}" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="e.g. Leader01">', '3–20 letters, numbers, dots or underscores.')}
-      ${emailField()}
-      ${fld('school', 'School name', '<input id="f_school" name="school" maxlength="90" autocomplete="off" data-input="lead-live" placeholder="Full name, e.g. Federal University of Technology, Akure">', 'Type the institution\'s full official name.')}
+      ${fld('username', 'Username', '<input id="f_username" name="username" maxlength="20" pattern="[A-Za-z0-9_.]{3,20}" autocomplete="username" autocapitalize="off" spellcheck="false" data-input="admin-name" placeholder="e.g. Leader01">', '3–20 letters, numbers, dots or underscores.')}
+      <div id="admin-key-field" hidden>${fld('adminSetupKey', 'Administrator setup key', '<input id="f_adminSetupKey" name="adminSetupKey" type="password" autocomplete="off" placeholder="Enter the private setup key">', 'Only the project owner should have this key.')}</div>
+            ${fld('school', 'School name', '<input id="f_school" name="school" maxlength="90" autocomplete="off" data-input="lead-live" placeholder="Full name, e.g. Federal University of Technology, Akure">', 'Type the institution\'s full official name.')}
       ${fld('dept', 'Department name', '<input id="f_dept" name="dept" maxlength="80" autocomplete="off" data-input="lead-live" placeholder="Full name, e.g. Computer Science">')}
       ${fld('level', 'Level', `<select name="level" id="f_level" data-change="reg-level-l"><option value="">Select level</option>${LEVELS.map((l) => `<option value="${l}">${l} Level</option>`).join('')}</select>`)}
       ${fld('position', 'Leadership position', `<select name="position" id="f_position" data-change="reg-position"><option value="">Select position</option>${POSITIONS.map((p) => `<option>${p}</option>`).join('')}</select>`)}
       <div data-other hidden>${fld('custom', 'Your position', '<input id="f_custom" name="custom" maxlength="40" placeholder="e.g. Social Director">')}</div>
       ${pwField('Create a password')}
       <div id="match"></div>
-      <button class="btn orange block" type="submit" ${authConfigured() ? '' : 'disabled'}>Register as Leader</button></form>
+      <button class="btn orange block" type="submit" >Register as Leader</button></form>
     <p class="muted" style="text-align:center;font-size:13.5px;margin-top:18px">Already registered? <a href="#/login"><b>Log in</b></a></p></div></div>`;
   },
 };
@@ -192,7 +192,6 @@ const checkPw = (f) => {
   return true;
 };
 const busy = (f, on) => { const b = f.querySelector('button[type=submit]'); if (b) b.disabled = on; };
-const validEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim());
 const accountRoute = (u) => u.role === 'leader' && u.status !== 'active' ? '/status'
   : u.role === 'leader' ? (communityOf(u)?.status === 'setup' ? '/setup' : '/leader') : '/home';
 
@@ -201,7 +200,6 @@ registerForms({
     clearErr(f);
     const u = checkUser(f);
     let ok = true;
-    if (!validEmail(f.email.value)) { fieldErr(f, 'email', 'Enter a valid email address.'); ok = false; }
     if (!st.schoolId) { fieldErr(f, 'schoolId', 'Choose your school.'); ok = false; }
     else if (!st.deptId) { fieldErr(f, 'deptId', 'Choose your department.'); ok = false; }
     else if (!st.level) { fieldErr(f, 'level', 'Choose your level.'); ok = false; }
@@ -210,14 +208,9 @@ registerForms({
     if (!c || c.status !== 'published') return fieldErr(f, 'level', 'That community is not open yet.');
     busy(f, true);
     try {
-      const result = await signUpAccount({ email: f.email.value, password: f.password.value, username: u, role: 'student', schoolName: c.school, departmentName: c.dept, level: c.level, communityId: c.id });
+      const result = await signUpAccount({ password: f.password.value, username: u, role: 'student', schoolName: c.school, departmentName: c.dept, level: c.level, communityId: c.id });
       st.schoolId = st.deptId = st.level = '';
-      if (result.needsVerification) {
-        toast('Check your email and confirm your address, then log in.', 'ok');
-        go('/login', { replace: true });
-      } else {
-        toast(`Welcome, ${u}!`, 'ok'); go('/home', { replace: true });
-      }
+      toast(`Welcome, ${u}!`, 'ok'); go('/home', { replace: true });
     } catch (e) { busy(f, false); toast(e.message || 'Could not create the account.', 'err'); }
   },
   'register-leader': async (f) => {
@@ -225,7 +218,6 @@ registerForms({
     const u = checkUser(f);
     const { blocked, r } = liveHint(f);
     let ok = true;
-    if (!validEmail(f.email.value)) { fieldErr(f, 'email', 'Enter a valid email address.'); ok = false; }
     if (r.sName.length < 3) { fieldErr(f, 'school', 'Enter the school\'s full name.'); ok = false; }
     if (r.dName.length < 2) { fieldErr(f, 'dept', 'Enter the department\'s full name.'); ok = false; }
     if (!r.level) { fieldErr(f, 'level', 'Select your level.'); ok = false; }
@@ -236,25 +228,20 @@ registerForms({
     if (!checkPw(f) || !u || !ok) return;
     busy(f, true);
     try {
-      const result = await signUpAccount({ email: f.email.value, password: f.password.value, username: u, role: 'leader', schoolName: r.sName, departmentName: r.dName, level: Number(r.level), position: f.position.value, customPosition: custom });
-      if (result.needsVerification) {
-        toast('Check your email and confirm your address, then log in to complete leader setup.', 'ok');
-        go('/login', { replace: true });
-      } else {
-        const user = result.user;
-        toast(user?.founding ? 'Community created. You are its Founding Leader.' : 'Your leader application has been submitted.', 'ok');
-        go(accountRoute(user), { replace: true });
-      }
+      const result = await signUpAccount({ password: f.password.value, username: u, role: 'leader', schoolName: r.sName, departmentName: r.dName, level: Number(r.level), position: f.position.value, customPosition: custom, adminSetupKey: f.adminSetupKey?.value || '' });
+      const user = result.user;
+      toast(user?.founding ? 'Community created. You are its Founding Leader.' : 'Your leader account has been created.', 'ok');
+      go(accountRoute(user), { replace: true });
     } catch (e) { busy(f, false); toast(e.message || 'Could not create the account.', 'err'); }
   },
   login: async (f) => {
     clearErr(f);
-    if (!validEmail(f.email.value)) return fieldErr(f, 'email', 'Enter the email address on your account.');
+    if (!f.username.value.trim()) return fieldErr(f, 'username', 'Enter your username.');
     if (!f.password.value) return fieldErr(f, 'password', 'Enter your password.');
     busy(f, true);
     try {
-      const user = await signInAccount(f.email.value, f.password.value);
-      if (!user) throw new Error('Your account could not be loaded. Check your email and password.');
+      const user = await signInAccount(f.username.value, f.password.value);
+      if (!user) throw new Error('Your account could not be loaded. Check your username and password.');
       go(accountRoute(user), { replace: true });
     } catch (e) { busy(f, false); fieldErr(f, 'password', e.message || 'Sign-in failed.'); }
   },
@@ -265,11 +252,11 @@ export const loginView = {
   shell: 'plain',
   render() {
     return `<div class="plain"><div class="plain-in">${top('/')}<h1 class="page-t">Welcome back</h1><p class="page-s">Log in to your class community</p>
-    ${authNotice()}<form data-form="login" novalidate>${fld('email', 'Email address', '<input id="f_email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" required>')}
+    ${authNotice()}<form data-form="login" novalidate>${fld('username', 'Username', '<input id="f_username" name="username" type="text" autocomplete="username" autocapitalize="off" placeholder="Your username" required>')}
     ${fld('password', 'Password', '<input id="f_password" name="password" type="password" autocomplete="current-password" placeholder="Your password" required>')}
-    <button class="btn primary block" type="submit" ${authConfigured() ? '' : 'disabled'}>Log In</button></form>
+    <button class="btn primary block" type="submit" >Log In</button></form>
     <p class="muted" style="text-align:center;font-size:13.5px;margin-top:18px">New here? <a href="#/account-type"><b>Create account</b></a></p>
-    <p class="muted" style="text-align:center;font-size:12.5px;margin-top:10px">Sign in with the email address you verified. Your username is shown to classmates.</p></div></div>`;
+    <p class="muted" style="text-align:center;font-size:12.5px;margin-top:10px">Sign in with your username and password.</p></div></div>`;
   },
 };
 

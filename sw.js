@@ -1,5 +1,5 @@
 // CLASS CONNECT service worker: precaches the complete first-party app shell.
-const VERSION = 'cc-v8-auth-github-files';
+const VERSION = 'cc-v11-private-presence';
 const SHELL = [
   '/',
   '/index.html',

@@ -1,9 +1,2 @@
-# Files that should not be served publicly on your live site
-supabase
-scripts
-README.md
-DEPLOY.md
-.env.example
-PITCH_CHECKLIST.md
-BACKEND_COMPLETION.md
-RELEASE_CHECKLIST.md
+node_modules
+.git

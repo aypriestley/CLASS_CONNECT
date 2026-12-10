@@ -6,7 +6,7 @@ export default async function handler(req, res) {
   if (!guard(req, res, { max: 12 })) return;
   if (provider() !== 'github') return send(res, 503, { error: 'GitHub storage is not enabled. Set STORAGE_PROVIDER=github.' });
   const user = await verifyUser(req);
-  if (!user) return send(res, 401, { error: 'Sign in with a valid Supabase session first.' });
+  if (!user) return send(res, 401, { error: 'Sign in first.' });
   let input;
   try { input = await readJson(req, 4 * 1024 * 1024); } catch (error) { return send(res, 413, { error: error.message }); }
   const object = objectPath(input.key);

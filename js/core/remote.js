@@ -1,15 +1,12 @@
 // Private GitHub file storage through same-origin Vercel API routes.
 // GitHub credentials never enter browser JavaScript.
 import { CFG, remoteOn, loadConfig } from './config.js';
-let tokenFn = async () => null;
-export const setAuthToken = (fn) => { tokenFn = fn; };
 
 async function api(path, body) {
-  const token = await tokenFn();
-  if (!token) throw new Error('Please sign in before using cloud files.');
   const response = await fetch(path, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    headers: { 'content-type': 'application/json' },
+    credentials: 'include',
     body: JSON.stringify(body),
   });
   const data = await response.json().catch(() => ({}));

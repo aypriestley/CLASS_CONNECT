@@ -10,7 +10,7 @@ import {
   S, me, cdata, communityOf, communityName, classRep, positionOf, userById, can, isLeader, membersOf, notify, anonLabel,
 } from '../core/store.js';
 
-const rolePart = (u) => (u && u.role === 'leader' && u.status === 'active' ? positionOf(u) : '');
+const rolePart = (u) => (u?.isAdmin ? 'Administrator' : u && u.role === 'leader' && u.status === 'active' ? positionOf(u) : '');
 const grpOf = (id) => (cdata().groups || []).find((g) => g.id === id);
 const canSee = (g, u = me()) => !!u && (isLeader(u) || g.members === 'all' || (g.members || []).includes(u.id));
 
@@ -141,7 +141,7 @@ export const contactRep = {
     const rep = classRep();
     const u = me();
     if (!rep) return `<div class="screen">${header({ title: 'Contact Class Representative', back: '/home' })}${empty({ icon: 'crown', title: 'No class representative yet', text: 'This community does not have an active leader yet.' })}</div>`;
-    const head = `<div class="chat-head"><a class="icon-btn" href="#/home" aria-label="Back">${ic('back')}</a>${avatar(rep.username, 40)}<div class="t"><b>${usernameHTML(rep)}</b><small>${esc(positionOf(rep))} · Private</small></div>
+    const head = `<div class="chat-head"><a class="icon-btn" href="#/home" aria-label="Back">${ic('back')}</a>${avatar(rep.username, 40)}<div class="t"><b>${usernameHTML(rep)}</b><small>${esc(positionOf(rep))} · <span data-presence>Checking status…</span></small><small data-typing class="typing-status" hidden></small></div>
       <button class="icon-btn" data-a="rep-profile" aria-label="Representative profile">${ic('user', 22)}</button></div>`;
     const banner = `<div class="banner" style="margin:0;border-radius:0;font-size:12.5px;padding:8px 14px">${ic('lock', 16)}<span>Private channel. Only you and your class leaders can read this. Send receipts and documents as <b>PDF</b>.</span></div>`;
     return chatHTML({ head, banner });
@@ -161,6 +161,9 @@ export const contactRep = {
       allowVoice: true, allowPdf: true, allowGhost: false, tagOnReply: false,
       fileVisibility: 'dm', fileThreadUser: u.id,
       placeholder: 'Message your representative…',
+      presenceTargetId: rep.id, presenceTargetName: rep.username,
+      readAt: () => Number(cdata().dmRead?.[u.id]?.leader || 0),
+      onPresencePoll: () => markRead(u.id, 'student'),
       who: (m) => (m.senderId === u.id ? { mine: true, name: 'You' } : { mine: false, name: userById(m.senderId)?.username || rep.username, role: rolePart(userById(m.senderId)) }),
       onSend: (p) => {
         thread().push(newMsg(p));
@@ -197,7 +200,7 @@ export const inboxThread = {
   render({ id }) {
     const s = userById(id);
     if (!s) return `<div class="screen">${header({ title: 'Conversation', back: '/leader/inbox' })}${empty({ icon: 'inbox', title: 'Conversation not found' })}</div>`;
-    const head = `<div class="chat-head"><a class="icon-btn" href="#/leader/inbox" aria-label="Back to inbox">${ic('back')}</a>${avatar(s.username, 40)}<div class="t"><b>${usernameHTML(s)}</b><small>Student · ${s.level} Level · Private</small></div></div>`;
+    const head = `<div class="chat-head"><a class="icon-btn" href="#/leader/inbox" aria-label="Back to inbox">${ic('back')}</a>${avatar(s.username, 40)}<div class="t"><b>${usernameHTML(s)}</b><small>Student · ${s.level} Level · <span data-presence>Checking status…</span></small><small data-typing class="typing-status" hidden></small></div></div>`;
     return chatHTML({ head, banner: '' });
   },
   mount(root, { id }) {
@@ -213,6 +216,9 @@ export const inboxThread = {
       allowVoice: true, allowPdf: true, allowGhost: false, tagOnReply: false,
       fileVisibility: 'dm', fileThreadUser: id,
       placeholder: `Reply to ${s.username}…`,
+      presenceTargetId: s.id, presenceTargetName: s.username,
+      readAt: () => Number(cdata().dmRead?.[id]?.student || 0),
+      onPresencePoll: () => markRead(id, 'leader'),
       who: (m) => (m.senderId === id ? { mine: false, name: s.username } : { mine: m.senderId === u.id, name: userById(m.senderId)?.username || 'Leader', role: rolePart(userById(m.senderId)) }),
       onSend: (p) => {
         (d.dms[id] ||= []).push(newMsg(p));

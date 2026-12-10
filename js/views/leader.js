@@ -5,6 +5,7 @@ import { go, rerender } from '../core/router.js';
 import { header, empty, searchBox, openForm, openSheet, confirmDialog, toast, registerActions, badge, avatar, usernameHTML } from '../core/ui.js';
 import { S, PERMS, levelsInDept, me, communityOf, cdata, can, isFounder, positionOf, membersOf, userById, communityName, notify } from '../core/store.js';
 import { dmUnreadForLeader } from '../core/dmstate.js';
+import { reviewLeaderApplication } from '../core/auth.js';
 import { installBanner } from '../core/pwa.js';
 import { themeToggle } from '../core/theme.js';
 
@@ -74,7 +75,7 @@ registerActions({
     const u = userById(el.dataset.id);
     if (!can('applications') || u.status !== 'pending') return;
     if (!(await confirmDialog({ title: `Approve ${u.username}?`, message: `They become a leader of ${communityName(communityOf())} with no permissions until you assign some.`, confirmLabel: 'Approve' }))) return;
-    u.status = 'active'; u.perms = {};
+    try { await reviewLeaderApplication(u.id, 'approve'); } catch (e) { toast(e.message || 'Could not approve this application.', 'err'); return; }
     notify([u.id], { type: 'application', title: 'Application approved', body: `You are now a leader of ${communityName(communityOf())}.`, route: '/leader' });
     toast(`${u.username} approved.`, 'ok');
     rerender();
@@ -84,7 +85,7 @@ registerActions({
     const u = userById(el.dataset.id);
     if (!can('applications') || u.status !== 'pending') return;
     if (!(await confirmDialog({ title: `Reject ${u.username}?`, message: 'They will keep student-level access only and can reapply.', confirmLabel: 'Reject', danger: true }))) return;
-    u.status = 'rejected';
+    try { await reviewLeaderApplication(u.id, 'reject'); } catch (e) { toast(e.message || 'Could not reject this application.', 'err'); return; }
     notify([u.id], { type: 'application', title: 'Application not approved', body: 'Your leadership application was declined.', route: '/status' });
     toast(`${u.username} rejected.`); rerender();
   },

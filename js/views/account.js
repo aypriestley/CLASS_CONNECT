@@ -7,7 +7,7 @@ import { themePicker } from '../core/theme.js';
 import { installButton, isInstalled } from '../core/pwa.js';
 import { registerForms } from '../core/events.js';
 import { S, me, NOTIF_CATS, isLeader, positionOf, communityOf, communityName, logout } from '../core/store.js';
-import { signOutAccount, updateRemoteUsername, updateRemotePrefs, joinCommunity } from '../core/auth.js';
+import { signOutAccount, deleteAccount, updateRemoteUsername, updateRemotePrefs, joinCommunity } from '../core/auth.js';
 
 const ICONS = { assignment: ['clipboard', 'gr'], announcement: ['megaphone', 'or'], timetable: ['calendar', ''], resource: ['book', ''], question: ['help', ''], answer: ['reply', 'or'], dm: ['chat', ''], mention: ['at', 'or'], application: ['users', 'or'], info: ['info', ''] };
 const TABS = [['all', 'All'], ['assignments', 'Assignments'], ['announcements', 'Announcements'], ['academics', 'Academics'], ['messages', 'Messages'], ['updates', 'Updates']];
@@ -49,14 +49,14 @@ export const account = {
     <div class="card">${PREFS.map(([k, t, s]) => `<label class="switch-row"><span><b>${t}</b><small>${s}</small></span><input type="checkbox" class="switch" data-a="pref" data-k="${k}" ${u.prefs[k] !== false ? 'checked' : ''}></label>`).join('')}</div>
     <div class="sec-h"><h2>Appearance</h2></div><div class="card">${themePicker()}<p class="muted" style="font-size:12.5px;margin-top:8px">System follows your phone's light or dark setting.</p></div>
     <div class="sec-h"><h2>Install app</h2></div><div class="card"><div class="row"><span class="li-ic or">${ic('phone', 20)}</span><span class="li-t grow"><b>${isInstalled() ? 'Installed' : 'Add to your home screen'}</b><small>${isInstalled() ? 'CLASS CONNECT is installed on this device.' : 'Open it full-screen like an app, even with a weak connection.'}</small></span>${installButton('btn orange sm')}</div></div>
-    <div class="sec-h"><h2>Your data</h2></div><div class="card"><p class="muted" style="font-size:13.5px">${S.sandbox ? 'You are viewing the example. Nothing here is saved.' : 'Your login and profile are managed by Supabase. This build does not yet synchronise all class messages, posts, assignments and resources across devices. When enabled, PDF and voice-note files are stored in the private GitHub repository; their class records still need cross-device synchronisation.'}</p></div>
+    <div class="sec-h"><h2>Your data</h2></div><div class="card"><p class="muted" style="font-size:13.5px">${S.sandbox ? 'You are viewing the example. Nothing here is saved.' : 'Your account and shared class content are stored in the private GitHub repository. This device keeps a temporary cache so the app can reopen more smoothly.'}</p></div>
     <div class="stack" style="margin-top:6px"><button class="btn outline block" data-a="logout">${ic('logout', 18)} Log out</button><button class="btn danger-o block" data-a="acc-delete">${ic('trash', 18)} Delete account</button></div>`;
   },
 };
 
 registerActions({
   pref: async (el) => { if (S.sandbox) { me().prefs[el.dataset.k] = el.checked; return; } const previous = me().prefs[el.dataset.k]; me().prefs[el.dataset.k] = el.checked; try { await updateRemotePrefs(me().prefs); toast(`${el.checked ? 'Enabled' : 'Muted'} ${el.dataset.k} notifications.`, 'ok'); } catch (e) { me().prefs[el.dataset.k] = previous; el.checked = previous; toast(e.message || 'Could not save preference.', 'err'); } },
-  logout: async () => { if (await confirmDialog({ title: 'Log out?', message: 'You can log back in with your verified email address.', confirmLabel: 'Log out' })) { try { await signOutAccount(); logout(); go('/', { replace: true }); } catch (e) { toast(e.message || 'Could not log out.', 'err'); } } },
+  logout: async () => { if (await confirmDialog({ title: 'Log out?', message: 'You can log back in with your username and password.', confirmLabel: 'Log out' })) { try { await signOutAccount(); logout(); go('/', { replace: true }); } catch (e) { toast(e.message || 'Could not log out.', 'err'); } } },
   'acc-name': () => openForm({
     title: 'Edit username', submitLabel: 'Save', values: { username: me().username },
     fields: [{ name: 'username', label: 'Username', required: true, max: 20 }],
@@ -84,6 +84,7 @@ registerActions({
     s.el.addEventListener('click', (e) => { if (e.target.closest('[data-a="pwa-install"],[data-a="logout"]')) s.close(); });
   },
   'acc-delete': async () => {
-    toast('Account deletion is not yet self-service. Contact the CLASS CONNECT administrator to submit a deletion request.', 'err');
+    if (!(await confirmDialog({ title: 'Delete your account?', message: 'This permanently removes your account from GitHub storage. You will be logged out and can register again with a new account.', confirmLabel: 'Delete account' }))) return;
+    try { await deleteAccount(); logout(); go('/', { replace: true }); toast('Your account has been deleted.', 'ok'); } catch (e) { toast(e.message || 'Could not delete your account.', 'err'); }
   },
 });

@@ -1,4 +1,4 @@
-// POST { key } -> a short-lived signed same-origin URL. RLS checks access before signing.
+// POST { key } -> a short-lived signed same-origin URL. Account and community checks happen before signing.
 import { canReadFile, createFileSignature, env, guard, getFileMetadata, provider, readJson, send, verifyUser } from './_lib.js';
 export default async function handler(req, res) {
   if (!guard(req, res, { max: 50 })) return;
