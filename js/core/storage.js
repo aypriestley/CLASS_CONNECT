@@ -1,12 +1,13 @@
 // GitHub is the shared source of truth for class content. Browser storage is only an offline cache.
 import { S, emit } from './store.js';
+import { mergeThreeWay } from './merge.js';
 import { makePdfUrl } from './util.js';
 import { uploadRemote, remoteUrl } from './remote.js';
 import { remoteOn, loadConfig } from './config.js';
 
 const CACHE_PREFIX = 'cc.user-cache.v2:';
-let saveTimer = null, syncTimer = null, presenceTimer = null, warned = false, last = '', listenersAttached = false;
-let remoteSha = null, lastServerSnapshot = '', saving = false, syncing = false;
+let saveTimer = null, syncTimer = null, presenceTimer = null, queuedSaveTimer = null, warned = false, last = '', listenersAttached = false;
+let remoteSha = null, lastServerSnapshot = '', saving = false, syncing = false, syncPromise = null, saveQueued = false;
 const replacer = (k, v) => (k === 'url' || k === 'blob' ? undefined : v);
 const currentUser = () => S.session && !S.sandbox ? S.users.find((u) => u.id === S.session) : null;
 const cacheKey = (user) => user ? `${CACHE_PREFIX}${user.id}:${user.communityId || 'none'}` : null;
@@ -14,27 +15,66 @@ const communityFor = (user) => user.communityId ? (S.communities.find((c) => c.i
 const snapshotFor = (user) => JSON.stringify({ communityId: user.communityId || null, community: communityFor(user), data: user.communityId ? (S.data[user.communityId] || {}) : {}, notifications: S.notifs[user.id] || [] }, replacer);
 const remotePath = (cid) => `/api/class-data?communityId=${encodeURIComponent(cid)}`;
 
+function notifyRemoteUpdate() {
+  emit();
+  window.dispatchEvent(new Event('cc:remote-update'));
+}
+
+async function readRemote(user) {
+  const response = await fetch(remotePath(user.communityId), { credentials: 'include', cache: 'no-store' });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || 'Could not load shared class data.');
+  const state = { communityId: user.communityId, community: result.community || null, data: result.data || {}, notifications: result.notifications || [] };
+  return { result, state, snapshot: JSON.stringify(state, replacer) };
+}
+
 async function pullRemote(user, { force = false } = {}) {
   if (!remoteOn() || !user?.communityId || syncing) return false;
   syncing = true;
+  syncPromise = new Promise((resolve) => { syncPromiseResolve = resolve; });
   try {
-    const response = await fetch(remotePath(user.communityId), { credentials: 'include', cache: 'no-store' });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.error || 'Could not load shared class data.');
-    const serverSnapshot = JSON.stringify({ communityId: user.communityId, community: result.community || communityFor(user), data: result.data || {}, notifications: result.notifications || [] }, replacer);
+    const { result, state, snapshot: serverSnapshot } = await readRemote(user);
     const localSnapshot = snapshotFor(user);
+    if (serverSnapshot === lastServerSnapshot && !force) { remoteSha = result.sha || remoteSha; return false; }
     const localHasUnsavedChanges = !!lastServerSnapshot && localSnapshot !== lastServerSnapshot;
     if (force || !localHasUnsavedChanges) {
-      S.data[user.communityId] = result.data && typeof result.data === 'object' ? result.data : {};
-      if (result.community && typeof result.community === 'object') { const i = S.communities.findIndex((c) => c.id === user.communityId); if (i >= 0) S.communities[i] = result.community; else S.communities.push(result.community); }
-      S.notifs[user.id] = Array.isArray(result.notifications) ? result.notifications : [];
+      S.data[user.communityId] = state.data && typeof state.data === 'object' ? state.data : {};
+      if (state.community && typeof state.community === 'object') { const i = S.communities.findIndex((c) => c.id === user.communityId); if (i >= 0) S.communities[i] = state.community; else S.communities.push(state.community); }
+      S.notifs[user.id] = Array.isArray(state.notifications) ? state.notifications : [];
       remoteSha = result.sha || null;
       lastServerSnapshot = snapshotFor(user);
       try { localStorage.setItem(cacheKey(user), lastServerSnapshot); } catch {}
-      emit();
+      if (force || serverSnapshot !== localSnapshot) notifyRemoteUpdate();
       return true;
     }
     return false;
+  } finally {
+    syncing = false;
+    syncPromiseResolve?.(); syncPromiseResolve = null; syncPromise = null;
+  }
+}
+let syncPromiseResolve = null;
+
+async function rebaseAfterConflict(user) {
+  if (syncPromise) await syncPromise;
+  if (syncing) return false;
+  syncing = true;
+  try {
+    const { result, state: serverState, snapshot: serverSnapshot } = await readRemote(user);
+    let base = {};
+    try { base = JSON.parse(lastServerSnapshot || '{}'); } catch {}
+    let local = {};
+    try { local = JSON.parse(snapshotFor(user)); } catch {}
+    const merged = mergeThreeWay(base, local, serverState);
+    S.data[user.communityId] = merged.data && typeof merged.data === 'object' ? merged.data : serverState.data;
+    if (merged.community && typeof merged.community === 'object') { const i = S.communities.findIndex((c) => c.id === user.communityId); if (i >= 0) S.communities[i] = merged.community; else S.communities.push(merged.community); }
+    S.notifs[user.id] = Array.isArray(merged.notifications) ? merged.notifications : serverState.notifications;
+    remoteSha = result.sha || null;
+    lastServerSnapshot = serverSnapshot;
+    try { localStorage.setItem(cacheKey(user), snapshotFor(user)); } catch {}
+    notifyRemoteUpdate();
+    scheduleSaveState(0);
+    return true;
   } finally { syncing = false; }
 }
 
@@ -60,6 +100,11 @@ export async function loadState() {
   } catch {}
 }
 
+export function scheduleSaveState(delay = 120) {
+  if (queuedSaveTimer) clearTimeout(queuedSaveTimer);
+  queuedSaveTimer = setTimeout(() => { queuedSaveTimer = null; void saveState(); }, delay);
+}
+
 export async function saveState() {
   const user = currentUser();
   if (!user) return;
@@ -67,7 +112,8 @@ export async function saveState() {
   try { localStorage.setItem(cacheKey(user), raw); } catch {
     if (!warned) { warned = true; import('./ui.js').then((ui) => ui.toast('This phone could not save its offline cache.', 'err')); }
   }
-  if (raw === lastServerSnapshot || saving || !remoteOn() || !user.communityId) return;
+  if (raw === lastServerSnapshot || !remoteOn() || !user.communityId) return;
+  if (saving) { saveQueued = true; return; }
   saving = true;
   try {
     const response = await fetch('/api/class-data', {
@@ -76,8 +122,7 @@ export async function saveState() {
     });
     const result = await response.json().catch(() => ({}));
     if (response.status === 409) {
-      await pullRemote(user, { force: true });
-      import('./ui.js').then((ui) => ui.toast('Another device updated this class at the same time. The latest saved class data has been loaded; please reapply your change.', 'err'));
+      await rebaseAfterConflict(user);
       return;
     }
     if (!response.ok) throw new Error(result.error || 'GitHub could not save class data.');
@@ -87,7 +132,10 @@ export async function saveState() {
   } catch (error) {
     console.warn('GitHub class data save failed:', error.message);
     if (!warned) { warned = true; import('./ui.js').then((ui) => ui.toast('Your latest changes could not be saved to GitHub. Check your connection.', 'err')); }
-  } finally { saving = false; }
+  } finally {
+    saving = false;
+    if (saveQueued) { saveQueued = false; scheduleSaveState(0); }
+  }
 }
 
 async function sendPresenceHeartbeat() {
@@ -96,13 +144,21 @@ async function sendPresenceHeartbeat() {
   try { await fetch('/api/dm-presence', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'heartbeat' }) }); } catch {}
 }
 
+async function pollSafely(user) {
+  try { await pullRemote(user); }
+  catch (error) { console.warn('Shared GitHub data refresh failed:', error.message); }
+}
+
 export function startAutosave() {
   if (!presenceTimer) { void sendPresenceHeartbeat(); presenceTimer = setInterval(() => { void sendPresenceHeartbeat(); }, 60000); }
   if (!saveTimer) saveTimer = setInterval(() => { void saveState(); }, 1500);
-  if (!syncTimer) syncTimer = setInterval(() => { const user = currentUser(); if (user) void pullRemote(user); }, 6000);
+  if (!syncTimer) syncTimer = setInterval(() => { const user = currentUser(); if (user && document.visibilityState !== 'hidden') void pollSafely(user); }, 2000);
   if (!listenersAttached) {
     addEventListener('pagehide', () => { void saveState(); });
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void saveState(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') void saveState();
+      else { const user = currentUser(); if (user) void pollSafely(user); }
+    });
     listenersAttached = true;
   }
   try { navigator.storage?.persist?.(); } catch {}

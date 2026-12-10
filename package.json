@@ -5,8 +5,10 @@
   "type": "module",
   "engines": { "node": ">=18" },
   "scripts": {
-    "test": "npm run audit && npm run test:api",
+    "test": "npm run audit && npm run test:api && npm run test:messaging && npm run test:class-data-save",
     "audit": "node scripts/audit.mjs",
-    "test:api": "node scripts/test-api.mjs"
+    "test:api": "node scripts/test-api.mjs",
+    "test:messaging": "node scripts/test-messaging-sync.mjs",
+    "test:class-data-save": "node scripts/test-class-data-save.mjs"
   }
 }

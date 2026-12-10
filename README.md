@@ -6,7 +6,7 @@ CLASS CONNECT uses a private GitHub repository as its storage backend through Ve
 - **Accounts and login:** usernames, password hashes, account roles and class membership are saved in `class-connect-data/accounts.json`. Passwords are scrypt-hashed; raw passwords are never saved.
 - **Shared class content:** each class has a shared record at `class-connect-data/communities/<community-id>.json`. This stores general/group/direct chat records, announcements, assignments, questions and answers, timetable entries, resources/categories, class information, reports, group details, community settings and per-user notifications.
 - **Files:** PDFs and voice-note uploads are stored in the private repository, with access metadata in `class-connect-data/files.json`.
-- **Browser storage:** used only as a temporary/offline cache. GitHub is the shared source of truth. The app loads shared class data after login, saves changes automatically, and checks for updates from other devices about every six seconds.
+- **Browser storage:** used only as a temporary/offline cache. GitHub is the shared source of truth. The app loads shared class data after login, saves messages immediately, and checks for other-device updates about every two seconds while the page is visible. Newly received chat messages refresh the open chat without navigation.
 
 ## Account behaviour
 - Registration and login use username + password. No email address is requested.
@@ -31,7 +31,7 @@ Set these server-side in Vercel (Production, Preview and Development as needed):
 Never put these secrets in frontend code or commit them. The main app repository and private storage repository must be separate.
 
 ## Important GitHub storage limits
-GitHub is a code-hosting/file API, not a real-time database like the backend used by WhatsApp. This implementation writes each class's shared content into one JSON file. Simultaneous edits can conflict; the app detects a conflict and reloads the latest saved class data, so the user may need to reapply the last change. The API also blocks a class data file from growing beyond 850 KB. This is suitable for a small test/pilot, not a large or busy production deployment. A true WhatsApp-like service for many students needs a database and real-time messaging service. Do not advertise this GitHub version as suitable for thousands of simultaneous users.
+GitHub is a code-hosting/file API, not a real-time database like the backend used by WhatsApp. This implementation writes each class's shared content into one JSON file. When concurrent writes conflict, the client merges keyed message records from both devices and retries; conflicting scalar edits use the latest server value. The API blocks a class data file from growing beyond 850 KB. Two-second polling uses more GitHub API requests, and actual delivery still depends on network, Vercel and GitHub response times. This is suitable for a small test/pilot, not a large or busy production deployment. A true WhatsApp-like service for many students needs a database and real-time messaging service. Do not advertise this GitHub version as suitable for thousands of simultaneous users.
 
 ## Deploy
 1. Extract this ZIP and upload its contents to your main application repository.

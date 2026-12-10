@@ -2,7 +2,7 @@
 // Text + voice notes (+ PDF where enabled). No stickers, images or video, by design.
 import { ic } from './icons.js';
 import { esc, fmtTime, dayLabel, fmtDur, pickPdf, hash, uid } from './util.js';
-import { putBlob, cacheUrl, blobUrl } from './storage.js';
+import { putBlob, cacheUrl, blobUrl, scheduleSaveState } from './storage.js';
 import { avatar, pdfChip, registerAtts, openSheet, toast, skeleton, empty, pdfNote, richText } from './ui.js';
 import { Recorder, toggleVoice, stopAllVoice } from './voice.js';
 import { S } from './store.js';
@@ -143,6 +143,7 @@ export function mountChat(root, cfg) {
     const base = () => { const b = { replyTo, ghost: st.ghost && !!cfg.allowGhost }; replyTo = null; return b; };
     if (text) cfg.onSend({ ...base(), type: 'text', text });
     st.atts.forEach((f) => cfg.onSend({ ...base(), type: 'pdf', file: f }));
+    scheduleSaveState();
     st.text = ''; st.atts = []; st.reply = null;
     drawComposer();
     refresh(true);
@@ -213,6 +214,7 @@ export function mountChat(root, cfg) {
         catch (error) { st.recState = 'idle'; st.draft = null; drawComposer(); return toast(error.message || 'Voice note upload failed.', 'err'); }
       }
       cfg.onSend({ id, type: 'voice', dur: Math.round(d.dur), hasAudio: !!d.blob, proto: !d.real, replyTo: st.reply?.id || null, ghost: st.ghost && !!cfg.allowGhost });
+      scheduleSaveState();
       st.draft = null; st.recState = 'idle'; st.reply = null;
       drawComposer(); refresh(true);
     }

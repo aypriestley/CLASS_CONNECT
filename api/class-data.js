@@ -34,13 +34,13 @@ export default async function handler(req, res) {
     const next = { version: 1, communityId, community, data: input.data, notifications, updatedAt: Date.now(), updatedBy: user.id };
     const size = Buffer.byteLength(JSON.stringify(next));
     if (size > 850000) return send(res, 413, { error: 'This class has reached the safe GitHub file-size limit. Split storage is needed before adding more content.' });
+    let savedSha;
     try {
-      await writeGithubJson(path, next, current.sha, 'CLASS CONNECT shared class data update');
+      savedSha = await writeGithubJson(path, next, current.sha, 'CLASS CONNECT shared class data update');
     } catch (e) {
       if (/409|sha|does not match/i.test(e.message)) return send(res, 409, { error: 'Class data changed on another device. Refresh the latest class data.', conflict: true });
       throw e;
     }
-    const saved = await readGithubJson(path);
-    return send(res, 200, { ok: true, sha: saved.sha, updatedAt: next.updatedAt });
+    return send(res, 200, { ok: true, sha: savedSha, updatedAt: next.updatedAt });
   } catch (e) { return send(res, 503, { error: e.message || 'Could not save class data to GitHub.' }); }
 }

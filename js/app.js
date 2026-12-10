@@ -54,6 +54,11 @@ setRoutes([
 
 const app = document.getElementById('app');
 
+addEventListener('cc:remote-update', () => {
+  const root = app.querySelector('.screen') || app;
+  root._chatRefresh?.();
+});
+
 const denied = (text) => `${header({ title: 'Access restricted', back: isLeader() ? '/leader' : '/home' })}${empty({ icon: 'lock', title: 'You do not have access', text })}`;
 
 /** Decides where the signed-in state is allowed to be. Returns a redirect path or null. */
