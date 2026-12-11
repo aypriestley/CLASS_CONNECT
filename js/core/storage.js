@@ -24,7 +24,7 @@ function notifyRemoteUpdate() {
 async function readRemote(user) {
   const response = await fetch(remotePath(user.communityId), { credentials: 'include', cache: 'no-store' });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error || 'Could not load shared class data.');
+  if (!response.ok) throw new Error(`${result.error || 'Could not load shared class data.'} (HTTP ${response.status})`);
   const state = { communityId: user.communityId, community: result.community || null, data: result.data || {}, notifications: result.notifications || [] };
   return { result, state, snapshot: JSON.stringify(state, replacer) };
 }
@@ -90,7 +90,7 @@ export async function loadState() {
     try { await pullRemote(user, { force: true }); return; }
     catch (error) {
       console.warn('Shared GitHub data could not be loaded:', error.message);
-      import('./ui.js').then((ui) => ui.toast('Could not load the latest class data from GitHub. Check your connection.', 'err'));
+      import('./ui.js').then((ui) => ui.toast(`Could not load the latest class data: ${error.message}`, 'err'));
     }
   }
   try {
@@ -131,7 +131,7 @@ export async function saveState() {
       await rebaseAfterConflict(user);
       return;
     }
-    if (!response.ok) throw new Error(result.error || 'GitHub could not save class data.');
+    if (!response.ok) throw new Error(`${result.error || 'GitHub could not save class data.'} (HTTP ${response.status})`);
     remoteSha = result.sha || remoteSha;
     lastServerSnapshot = raw;
     last = raw;
@@ -140,7 +140,7 @@ export async function saveState() {
     console.warn('GitHub class data save failed:', error.message);
     saveRetryDelay = Math.min(saveRetryDelay ? saveRetryDelay * 2 : 3000, 60000);
     saveRetryAt = Date.now() + saveRetryDelay;
-    if (!warned) { warned = true; import('./ui.js').then((ui) => ui.toast('Your latest changes could not be saved to GitHub. Check your connection.', 'err')); }
+    if (!warned) { warned = true; import('./ui.js').then((ui) => ui.toast(`Your latest changes could not be saved: ${error.message}`, 'err')); }
   } finally {
     saving = false;
     classRequestBusy = false;
