@@ -53,6 +53,7 @@ assert.ok(mergedEdit.data.chat.some((item) => item.id === 'local-only'), 'local 
 const storage = readFileSync(new URL('../js/core/storage.js', import.meta.url), 'utf8');
 const chatUi = readFileSync(new URL('../js/core/chatui.js', import.meta.url), 'utf8');
 const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+const chatViews = readFileSync(new URL('../js/views/chat.js', import.meta.url), 'utf8');
 const setup = readFileSync(new URL('../js/views/setup.js', import.meta.url), 'utf8');
 const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const presence = readFileSync(new URL('../api/dm-presence.js', import.meta.url), 'utf8');
@@ -75,6 +76,7 @@ assert.match(setup, /'setup-next': \(\) => \{[^\n]*scheduleSaveState\(0\)/);
 assert.match(sw, /cc-v14-leader-application-refresh/);
 assert.match(sw, /'\/js\/core\/merge\.js'/);
 assert.match(app, /addEventListener\('cc:remote-update'/);
+assert.equal((chatViews.match(/root\._chatRefresh = /g) || []).length, 5, 'general, private, leader inbox, lounge, and group chats all refresh after remote updates');
 assert.match(presence, /typingUntil|lastSeen/);
 assert.match(backend, /savedSha = await writeGithubJson/);
 assert.doesNotMatch(backend, /const saved = await readGithubJson\(path\)/);

@@ -153,7 +153,7 @@ export const contactRep = {
     if (!rep) return;
     const thread = () => (d.dms[u.id] ||= []);
     markRead(u.id, 'student');
-    mountChat(root, {
+    const mounted = mountChat(root, {
       key: 'dm:' + u.id,
       getMessages: thread,
       emptyTitle: 'Start a private conversation',
@@ -173,6 +173,7 @@ export const contactRep = {
       },
       onAction: () => {},
     });
+    root._chatRefresh = mounted.refresh;
   },
 };
 
@@ -209,7 +210,7 @@ export const inboxThread = {
     const s = userById(id);
     if (!s) return;
     markRead(id, 'leader');
-    mountChat(root, {
+    const mounted = mountChat(root, {
       key: 'inbox:' + id,
       getMessages: () => (d.dms[id] ||= []),
       emptyTitle: 'No messages', emptyText: 'Nothing here yet.',
@@ -227,6 +228,7 @@ export const inboxThread = {
       },
       onAction: () => {},
     });
+    root._chatRefresh = mounted.refresh;
   },
 };
 
@@ -242,7 +244,7 @@ export const lounge = {
   mount(root) {
     const u = me();
     const d = cdata();
-    mountChat(root, {
+    const mounted = mountChat(root, {
       key: 'lounge:' + communityOf().id,
       getMessages: () => d.leaderChat,
       emptyTitle: 'Leaders discussion', emptyText: 'Coordinate decisions, plan announcements and share documents with the other leaders.',
@@ -256,6 +258,7 @@ export const lounge = {
       canPin: () => true, me: () => u.id,
       onSend: (p) => { const m = newMsg(p); d.leaderChat.push(m); mentions(m, d.leaderChat, communityOf(), '/leader/lounge', (t) => isLeader(t)); },
     });
+    root._chatRefresh = mounted.refresh;
   },
 };
 
@@ -320,7 +323,7 @@ export const groupChat = {
     if (!g || !canSee(g)) return;
     const u = me(); const c = communityOf();
     const aud = (t) => canSee(g, t);
-    mountChat(root, {
+    const mounted = mountChat(root, {
       key: 'group:' + id,
       getMessages: () => g.messages,
       emptyTitle: 'No messages yet', emptyText: `Say hello to ${g.name}.`,
@@ -344,6 +347,7 @@ export const groupChat = {
         refresh(); toast('Message deleted.', 'ok');
       },
     });
+    root._chatRefresh = mounted.refresh;
   },
 };
 
