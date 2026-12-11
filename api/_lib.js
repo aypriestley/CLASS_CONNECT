@@ -21,7 +21,24 @@ function tokenFrom(req){return String(req.headers.cookie||'').split(';').map(x=>
 export async function verifyUser(req){try{const raw=tokenFrom(req),[p,s]=raw.split('.'),secret=env('AUTH_SECRET');if(!p||!s||secret.length<32)return null;const want=createHmac('sha256',secret).update(p).digest(),got=Buffer.from(s,'base64url');if(got.length!==want.length||!timingSafeEqual(want,got))return null;const token=JSON.parse(Buffer.from(p,'base64url').toString());if(token.exp<Date.now())return null;const {data}=await readGithubJson('class-connect-data/accounts.json');const accounts=Array.isArray(data)?data:(Array.isArray(data?.accounts)?data.accounts:[]);return accounts.find(a=>a.id===token.id)||null}catch{return null}}
 export async function getProfile(id){const {data}=await readGithubJson('class-connect-data/accounts.json');const accounts=Array.isArray(data)?data:(Array.isArray(data?.accounts)?data.accounts:[]);return accounts.find(a=>a.id===id)||null}
 export async function assertUploadAllowed(user,details){if(!user||!user.communityId)throw new Error('Your account must belong to a class community before uploading.');const v=details.visibility||'community';if(!['community','leaders','dm','group'].includes(v))throw new Error('Invalid file visibility.');if(v==='leaders'&&user.role!=='leader')throw new Error('Only leaders can upload to the leaders channel.');return{...user,community_id:user.communityId}}
-export async function saveFileMetadata(row){const path='class-connect-data/files.json',db=await readGithubJson(path);const rows=Array.isArray(db.data)?db.data:[];const i=rows.findIndex(x=>x.key===row.key);if(i>=0)rows[i]=row;else rows.push(row);await writeGithubJson(path,rows,db.sha)}
+const isShaConflict = (error) => /(?:409|sha|does not match|already exists|expected)/i.test(String(error?.message || error));
+export async function saveFileMetadata(row){
+ const path='class-connect-data/files.json';
+ let lastError;
+ for(let attempt=0;attempt<4;attempt++){
+  const db=await readGithubJson(path);
+  const rows=Array.isArray(db.data)?db.data:[];
+  const i=rows.findIndex(x=>x.key===row.key);
+  if(i>=0) rows[i]=row; else rows.push(row);
+  try { await writeGithubJson(path,rows,db.sha); return; }
+  catch(error){
+   lastError=error;
+   if(!isShaConflict(error)||attempt===3) throw error;
+   await new Promise((resolve)=>setTimeout(resolve,40*(attempt+1)));
+  }
+ }
+ throw lastError;
+}
 export async function canReadFile(user,key){const f=await getFileMetadata(key);return !!f&&f.community_id===user.communityId}
 export async function getFileMetadata(key){const {data}=await readGithubJson('class-connect-data/files.json');return(Array.isArray(data)?data:[]).find(x=>x.key===key)||null}
 export function createFileSignature({key,uid,exp}){const secret=env('FILE_URL_SECRET');if(secret.length<32)throw new Error('FILE_URL_SECRET must contain at least 32 characters.');return createHmac('sha256',secret).update(`${key}\n${uid}\n${exp}`).digest('hex')}

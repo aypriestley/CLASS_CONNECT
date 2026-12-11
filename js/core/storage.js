@@ -25,7 +25,10 @@ async function readRemote(user) {
   const response = await fetch(remotePath(user.communityId), { credentials: 'include', cache: 'no-store' });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(`${result.error || 'Could not load shared class data.'} (HTTP ${response.status})`);
-  const state = { communityId: user.communityId, community: result.community || null, data: normalizeData(result.data), notifications: result.notifications || [] };
+  const community = result.community && user.communityStatus === 'published' && result.community.status === 'setup'
+    ? { ...result.community, status: 'published', setupStep: Math.max(Number(result.community.setupStep || 1), 6) }
+    : result.community || null;
+  const state = { communityId: user.communityId, community, data: normalizeData(result.data), notifications: result.notifications || [] };
   return { result, state, snapshot: JSON.stringify(state, replacer) };
 }
 
@@ -111,14 +114,14 @@ export function scheduleSaveState(delay = 120) {
 
 export async function saveState() {
   const user = currentUser();
-  if (!user) return;
+  if (!user) return true;
   const raw = snapshotFor(user);
   try { localStorage.setItem(cacheKey(user), raw); } catch {
     if (!warned) { warned = true; import('./ui.js').then((ui) => ui.toast('This phone could not save its offline cache.', 'err')); }
   }
-  if (raw === lastServerSnapshot || !remoteOn() || !user.communityId) return;
-  if (Date.now() < saveRetryAt) return;
-  if (saving || classRequestBusy) { saveQueued = true; return; }
+  if (raw === lastServerSnapshot || !remoteOn() || !user.communityId) return true;
+  if (Date.now() < saveRetryAt) return false;
+  if (saving || classRequestBusy) { saveQueued = true; return false; }
   classRequestBusy = true;
   saving = true;
   try {
@@ -129,23 +132,36 @@ export async function saveState() {
     const result = await response.json().catch(() => ({}));
     if (response.status === 409) {
       await rebaseAfterConflict(user);
-      return;
+      return false;
     }
     if (!response.ok) throw new Error(`${result.error || 'GitHub could not save class data.'} (HTTP ${response.status})`);
     remoteSha = result.sha || remoteSha;
     lastServerSnapshot = raw;
     last = raw;
     saveRetryDelay = 0; saveRetryAt = 0;
+    return true;
   } catch (error) {
     console.warn('GitHub class data save failed:', error.message);
     saveRetryDelay = Math.min(saveRetryDelay ? saveRetryDelay * 2 : 3000, 60000);
     saveRetryAt = Date.now() + saveRetryDelay;
     if (!warned) { warned = true; import('./ui.js').then((ui) => ui.toast(`Your latest changes could not be saved: ${error.message}`, 'err')); }
+    return false;
   } finally {
     saving = false;
     classRequestBusy = false;
     if (saveQueued) { saveQueued = false; scheduleSaveState(Math.max(0, saveRetryAt - Date.now())); }
   }
+}
+
+export async function flushSaveState(timeoutMs = 12000) {
+  const until = Date.now() + timeoutMs;
+  while (Date.now() < until) {
+    if (saving || classRequestBusy) { await new Promise((resolve) => setTimeout(resolve, 50)); continue; }
+    if (Date.now() < saveRetryAt) { await new Promise((resolve) => setTimeout(resolve, Math.min(200, saveRetryAt - Date.now()))); continue; }
+    if (await saveState()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  }
+  return false;
 }
 
 async function sendPresenceHeartbeat() {

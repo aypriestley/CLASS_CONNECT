@@ -174,7 +174,11 @@ export function mountChat(root, cfg) {
     }
     if (c === 'vn') {
       const m = cfg.getMessages().find((x) => x.id === t.dataset.id);
-      if (m) { const url = m.hasAudio ? await blobUrl('voice:' + m.id) : null; toggleVoice(m.id, url, m.dur, { set: (p, x) => setVn(m.id, p, x) }); }
+      if (m) {
+        const url = m.hasAudio ? await blobUrl('voice:' + m.id) : null;
+        if (m.hasAudio && !url) return toast('This voice note is unavailable right now. Please try again later.', 'err');
+        toggleVoice(m.id, url, m.dur, { set: (p, x) => setVn(m.id, p, x), error: () => toast('The voice note could not be played.', 'err') });
+      }
       return;
     }
     if (c === 'pins') {
@@ -204,7 +208,7 @@ export function mountChat(root, cfg) {
       if (out.dur < 1.2 && out.real) { st.recState = 'idle'; drawComposer(); return toast('Voice note too short.', 'err'); }
       st.draft = out; st.recState = 'review'; return drawComposer();
     }
-    if (c === 'rev-play') return toggleVoice('draft', st.draft.url, st.draft.dur, { set: (p, x) => setVn('draft', p, x) });
+    if (c === 'rev-play') return toggleVoice('draft', st.draft.url, st.draft.dur, { set: (p, x) => setVn('draft', p, x), error: () => toast('The voice note preview could not be played.', 'err') });
     if (c === 'rec-send') {
       stopAllVoice();
       const d = st.draft;

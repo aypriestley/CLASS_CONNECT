@@ -92,6 +92,7 @@ export function toggleVoice(id, url, dur, ui) {
   }
   let audio = null;
   let timer = null;
+  let failed = false;
   const start = performance.now();
   const end = () => {
     clearInterval(timer);
@@ -100,9 +101,17 @@ export function toggleVoice(id, url, dur, ui) {
   };
   if (url) {
     audio = new Audio(url);
+    const fail = () => {
+      if (failed) return;
+      failed = true;
+      cur = null;
+      end();
+      ui.error?.();
+    };
+    audio.onerror = fail;
     audio.ontimeupdate = () => ui.set(true, audio.duration ? audio.currentTime / audio.duration : 0);
     audio.onended = () => { cur = null; ui.set(false, 0); };
-    audio.play().catch(() => { cur = null; ui.set(false, 0); });
+    audio.play().catch(fail);
     ui.set(true, 0);
   } else {
     // prototype voice note: simulated playback only, there is no audio to play

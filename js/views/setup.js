@@ -4,7 +4,8 @@ import { esc, uid } from '../core/util.js';
 import { go, rerender } from '../core/router.js';
 import { registerActions, confirmDialog, toast, fieldErr } from '../core/ui.js';
 import { registerForms } from '../core/events.js';
-import { scheduleSaveState } from '../core/storage.js';
+import { flushSaveState, scheduleSaveState } from '../core/storage.js';
+import { publishCommunity } from '../core/auth.js';
 import { S, me, communityOf, cdata, communityName, logout, notify, levelsInDept } from '../core/store.js';
 
 const TOTAL = 6;
@@ -119,9 +120,15 @@ registerActions({
     c.status = 'published';
     c.setupStep = TOTAL;
     notify([me().id], { type: 'info', title: 'Community published', body: `${communityName(c)} is live. Share it with your classmates.`, route: '/leader' });
-    scheduleSaveState(0);
-    toast('Community published!', 'ok');
-    go('/leader', { replace: true });
+    try {
+      await publishCommunity();
+      if (!(await flushSaveState())) return toast('Your community is published, but the latest setup details are still syncing. Keep this page open and try again shortly.', 'err');
+      toast('Community published!', 'ok');
+      go('/leader', { replace: true });
+    } catch (error) {
+      c.status = 'setup';
+      toast(error.message || 'The community could not be published yet.', 'err');
+    }
   },
 });
 

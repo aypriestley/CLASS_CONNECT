@@ -34,6 +34,7 @@ export async function reviewLeaderApplication(userId, decision){
   return d.user;
  }finally{accountMutationCount--;}
 }
+export async function publishCommunity(){const before=S.communities.find((c)=>c.id===S.users.find((u)=>u.id===S.session)?.communityId);const d=await api('publish-community');applyUser(d.user,d.directory);const after=S.communities.find((c)=>c.id===d.user.communityId);if(before&&after)Object.assign(after,before,{status:'published',setupStep:6});return d.user;}
 export async function updateRemotePrefs(prefs){const u=S.users.find(x=>x.id===S.session);if(u)u.prefs=prefs;}
 export async function joinCommunity(communityId){const u=S.users.find(x=>x.id===S.session);if(!u)throw new Error('Sign in first.');u.communityId=communityId;return u;}
 export async function resubmitLeaderApplication(){throw new Error('Leader application updates need shared class records, which are not part of this account-only GitHub storage setup yet.');}
