@@ -8,6 +8,7 @@ import { remoteOn, loadConfig } from './config.js';
 const CACHE_PREFIX = 'cc.user-cache.v2:';
 let saveTimer = null, syncTimer = null, presenceTimer = null, queuedSaveTimer = null, warned = false, last = '', listenersAttached = false;
 let remoteSha = null, lastServerSnapshot = '', saving = false, syncing = false, classRequestBusy = false, syncPromise = null, saveQueued = false;
+let pollDelay = 2000, saveRetryDelay = 0, saveRetryAt = 0;
 const replacer = (k, v) => (k === 'url' || k === 'blob' ? undefined : v);
 const currentUser = () => S.session && !S.sandbox ? S.users.find((u) => u.id === S.session) : null;
 const cacheKey = (user) => user ? `${CACHE_PREFIX}${user.id}:${user.communityId || 'none'}` : null;
@@ -116,6 +117,7 @@ export async function saveState() {
     if (!warned) { warned = true; import('./ui.js').then((ui) => ui.toast('This phone could not save its offline cache.', 'err')); }
   }
   if (raw === lastServerSnapshot || !remoteOn() || !user.communityId) return;
+  if (Date.now() < saveRetryAt) return;
   if (saving || classRequestBusy) { saveQueued = true; return; }
   classRequestBusy = true;
   saving = true;
@@ -133,13 +135,16 @@ export async function saveState() {
     remoteSha = result.sha || remoteSha;
     lastServerSnapshot = raw;
     last = raw;
+    saveRetryDelay = 0; saveRetryAt = 0;
   } catch (error) {
     console.warn('GitHub class data save failed:', error.message);
+    saveRetryDelay = Math.min(saveRetryDelay ? saveRetryDelay * 2 : 3000, 60000);
+    saveRetryAt = Date.now() + saveRetryDelay;
     if (!warned) { warned = true; import('./ui.js').then((ui) => ui.toast('Your latest changes could not be saved to GitHub. Check your connection.', 'err')); }
   } finally {
     saving = false;
     classRequestBusy = false;
-    if (saveQueued) { saveQueued = false; scheduleSaveState(0); }
+    if (saveQueued) { saveQueued = false; scheduleSaveState(Math.max(0, saveRetryAt - Date.now())); }
   }
 }
 
@@ -150,19 +155,33 @@ async function sendPresenceHeartbeat() {
 }
 
 async function pollSafely(user) {
-  try { await pullRemote(user); }
-  catch (error) { console.warn('Shared GitHub data refresh failed:', error.message); }
+  try { await pullRemote(user); pollDelay = 2000; return true; }
+  catch (error) {
+    pollDelay = Math.min(pollDelay * 2, 60000);
+    console.warn(`Shared GitHub data refresh failed; retrying in ${Math.round(pollDelay / 1000)}s:`, error.message);
+    return false;
+  }
+}
+
+function schedulePoll(delay = pollDelay) {
+  if (syncTimer) clearTimeout(syncTimer);
+  syncTimer = setTimeout(async () => {
+    syncTimer = null;
+    const user = currentUser();
+    if (user && document.visibilityState !== 'hidden') await pollSafely(user);
+    schedulePoll();
+  }, delay);
 }
 
 export function startAutosave() {
   if (!presenceTimer) { void sendPresenceHeartbeat(); presenceTimer = setInterval(() => { void sendPresenceHeartbeat(); }, 60000); }
   if (!saveTimer) saveTimer = setInterval(() => { void saveState(); }, 1500);
-  if (!syncTimer) syncTimer = setInterval(() => { const user = currentUser(); if (user && document.visibilityState !== 'hidden') void pollSafely(user); }, 2000);
+  if (!syncTimer) schedulePoll();
   if (!listenersAttached) {
     addEventListener('pagehide', () => { void saveState(); });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') void saveState();
-      else { const user = currentUser(); if (user) void pollSafely(user); }
+      else { const user = currentUser(); if (user) { pollDelay = 2000; void pollSafely(user).finally(() => schedulePoll()); } }
     });
     listenersAttached = true;
   }

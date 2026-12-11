@@ -4,6 +4,7 @@ import { esc, uid } from '../core/util.js';
 import { go, rerender } from '../core/router.js';
 import { registerActions, confirmDialog, toast, fieldErr } from '../core/ui.js';
 import { registerForms } from '../core/events.js';
+import { scheduleSaveState } from '../core/storage.js';
 import { S, me, communityOf, cdata, communityName, logout, notify, levelsInDept } from '../core/store.js';
 
 const TOTAL = 6;
@@ -89,8 +90,8 @@ export const setup = {
 };
 
 registerActions({
-  'setup-next': () => { sync(); const c = communityOf(); c.setupStep = Math.min(TOTAL, (c.setupStep || 1) + 1); rerender(); scrollTo(0, 0); },
-  'setup-back': () => { sync(); const c = communityOf(); c.setupStep = Math.max(1, (c.setupStep || 1) - 1); rerender(); },
+  'setup-next': () => { sync(); const c = communityOf(); c.setupStep = Math.min(TOTAL, (c.setupStep || 1) + 1); scheduleSaveState(0); rerender(); scrollTo(0, 0); },
+  'setup-back': () => { sync(); const c = communityOf(); c.setupStep = Math.max(1, (c.setupStep || 1) - 1); scheduleSaveState(0); rerender(); },
   'setup-cancel': async () => {
     if (await confirmDialog({ title: 'Leave setup?', message: 'Your community is created but not published. Log back in to continue from where you stopped.', confirmLabel: 'Leave setup' })) { logout(); go('/', { replace: true }); }
   },
@@ -99,15 +100,17 @@ registerActions({
     const ex = d.categories.find((x) => x.name === n);
     if (ex) d.categories = d.categories.filter((x) => x !== ex);
     else d.categories.unshift({ id: uid('cat'), name: n, desc: '', visible: true, custom: false });
+    scheduleSaveState(0);
     rerender();
   },
-  'setup-feature': (el) => { sync(); const c = communityOf(); c.features[el.dataset.k] = el.checked; rerender(); },
+  'setup-feature': (el) => { sync(); const c = communityOf(); c.features[el.dataset.k] = el.checked; scheduleSaveState(0); rerender(); },
   'setup-del': (el) => {
     const d = cdata(); const c = communityOf(); const { kind, id } = el.dataset;
     if (kind === 'course') { if (c.courses.length <= 1) return toast('Keep at least one course.', 'err'); c.courses = c.courses.filter((x) => x !== id); }
     if (kind === 'slot') d.timetable = d.timetable.filter((x) => x.id !== id);
     if (kind === 'info') d.info = d.info.filter((x) => x.id !== id);
     if (kind === 'section') d.categories = d.categories.filter((x) => x.id !== id);
+    scheduleSaveState(0);
     rerender();
   },
   'setup-publish': async () => {
@@ -116,6 +119,7 @@ registerActions({
     c.status = 'published';
     c.setupStep = TOTAL;
     notify([me().id], { type: 'info', title: 'Community published', body: `${communityName(c)} is live. Share it with your classmates.`, route: '/leader' });
+    scheduleSaveState(0);
     toast('Community published!', 'ok');
     go('/leader', { replace: true });
   },
@@ -129,18 +133,21 @@ registerForms({
     if (c.courses.some((x) => x.toLowerCase() === v.toLowerCase())) { e.textContent = 'That course already exists.'; e.hidden = false; return; }
     c.courses = [...c.courses.filter((x) => x !== 'General' || c.courses.length === 1), v];
     if (c.courses.length > 1) c.courses = c.courses.filter((x) => x !== 'General');
+    scheduleSaveState(0);
     rerender();
   },
   'setup-add-slot': (f) => {
     sync(); const e = document.getElementById('slot-err');
     if (!f.time.value.trim() || !f.venue.value.trim()) { e.textContent = 'Enter a time and venue.'; e.hidden = false; return; }
     cdata().timetable.push({ id: uid('t'), day: f.day.value, time: f.time.value.trim(), course: f.course.value, venue: f.venue.value.trim() });
+    scheduleSaveState(0);
     rerender();
   },
   'setup-add-info': (f) => {
     sync(); const e = document.getElementById('info-err');
     if (!f.title.value.trim() || !f.body.value.trim()) { e.textContent = 'Add a title and some details.'; e.hidden = false; return; }
     cdata().info.push({ id: uid('i'), title: f.title.value.trim(), body: f.body.value.trim() });
+    scheduleSaveState(0);
     rerender();
   },
   'setup-add-section': (f) => {
@@ -148,6 +155,7 @@ registerForms({
     if (n.length < 2) return fieldErr(f, 'name', 'Give the section a name.');
     if (d.categories.some((x) => x.name.toLowerCase() === n.toLowerCase())) return fieldErr(f, 'name', 'A section with that name exists.');
     d.categories.push({ id: uid('cat'), name: n, desc: f.desc.value.trim(), visible: true, custom: true });
+    scheduleSaveState(0);
     rerender();
   },
 });

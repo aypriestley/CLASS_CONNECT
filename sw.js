@@ -1,5 +1,5 @@
 // CLASS CONNECT service worker: precaches the complete first-party app shell.
-const VERSION = 'cc-v11-private-presence';
+const VERSION = 'cc-v12-class-sync-retry';
 const SHELL = [
   '/',
   '/index.html',
@@ -16,6 +16,7 @@ const SHELL = [
   '/js/core/dmstate.js',
   '/js/core/events.js',
   '/js/core/icons.js',
+  '/js/core/merge.js',
   '/js/core/pwa.js',
   '/js/core/remote.js',
   '/js/core/router.js',
