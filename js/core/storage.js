@@ -7,7 +7,7 @@ import { remoteOn, loadConfig } from './config.js';
 
 const CACHE_PREFIX = 'cc.user-cache.v2:';
 let saveTimer = null, syncTimer = null, presenceTimer = null, queuedSaveTimer = null, warned = false, last = '', listenersAttached = false;
-let remoteSha = null, lastServerSnapshot = '', saving = false, syncing = false, syncPromise = null, saveQueued = false;
+let remoteSha = null, lastServerSnapshot = '', saving = false, syncing = false, classRequestBusy = false, syncPromise = null, saveQueued = false;
 const replacer = (k, v) => (k === 'url' || k === 'blob' ? undefined : v);
 const currentUser = () => S.session && !S.sandbox ? S.users.find((u) => u.id === S.session) : null;
 const cacheKey = (user) => user ? `${CACHE_PREFIX}${user.id}:${user.communityId || 'none'}` : null;
@@ -29,7 +29,8 @@ async function readRemote(user) {
 }
 
 async function pullRemote(user, { force = false } = {}) {
-  if (!remoteOn() || !user?.communityId || syncing) return false;
+  if (!remoteOn() || !user?.communityId || syncing || classRequestBusy) return false;
+  classRequestBusy = true;
   syncing = true;
   syncPromise = new Promise((resolve) => { syncPromiseResolve = resolve; });
   try {
@@ -50,7 +51,9 @@ async function pullRemote(user, { force = false } = {}) {
     return false;
   } finally {
     syncing = false;
+    classRequestBusy = false;
     syncPromiseResolve?.(); syncPromiseResolve = null; syncPromise = null;
+    if (saveQueued) { saveQueued = false; scheduleSaveState(0); }
   }
 }
 let syncPromiseResolve = null;
@@ -113,7 +116,8 @@ export async function saveState() {
     if (!warned) { warned = true; import('./ui.js').then((ui) => ui.toast('This phone could not save its offline cache.', 'err')); }
   }
   if (raw === lastServerSnapshot || !remoteOn() || !user.communityId) return;
-  if (saving) { saveQueued = true; return; }
+  if (saving || classRequestBusy) { saveQueued = true; return; }
+  classRequestBusy = true;
   saving = true;
   try {
     const response = await fetch('/api/class-data', {
@@ -134,6 +138,7 @@ export async function saveState() {
     if (!warned) { warned = true; import('./ui.js').then((ui) => ui.toast('Your latest changes could not be saved to GitHub. Check your connection.', 'err')); }
   } finally {
     saving = false;
+    classRequestBusy = false;
     if (saveQueued) { saveQueued = false; scheduleSaveState(0); }
   }
 }

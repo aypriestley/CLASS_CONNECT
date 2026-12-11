@@ -49,7 +49,9 @@ const presence = readFileSync(new URL('../api/dm-presence.js', import.meta.url),
 const backend = readFileSync(new URL('../api/class-data.js', import.meta.url), 'utf8');
 const lib = readFileSync(new URL('../api/_lib.js', import.meta.url), 'utf8');
 assert.match(storage, /setInterval\(\(\) => \{ const user = currentUser\(\); if \(user && document\.visibilityState !== 'hidden'\) void pollSafely\(user\); \}, 2000\)/);
-assert.match(storage, /if \(!remoteOn\(\) \|\| !user\?\.communityId \|\| syncing\) return false/);
+assert.match(storage, /syncing \|\| classRequestBusy\) return false/);
+assert.match(storage, /if \(saving \|\| classRequestBusy\) \{ saveQueued = true; return; \}/);
+assert.match(storage, /if \(saveQueued\) \{ saveQueued = false; scheduleSaveState\(0\); \}/);
 assert.match(storage, /catch \(error\) \{ console\.warn\('Shared GitHub data refresh failed:'/);
 assert.match(storage, /setInterval\(\(\) => \{ void sendPresenceHeartbeat\(\); \}, 60000\)/);
 assert.match(storage, /setInterval\(\(\) => \{ void saveState\(\); \}, 1500\)/);
