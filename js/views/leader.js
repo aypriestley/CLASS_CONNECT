@@ -5,17 +5,32 @@ import { go, rerender } from '../core/router.js';
 import { header, empty, searchBox, openForm, openSheet, confirmDialog, toast, registerActions, badge, avatar, usernameHTML } from '../core/ui.js';
 import { S, PERMS, levelsInDept, me, communityOf, cdata, can, isFounder, positionOf, membersOf, userById, communityName, notify } from '../core/store.js';
 import { dmUnreadForLeader } from '../core/dmstate.js';
-import { reviewLeaderApplication } from '../core/auth.js';
+import { refreshDirectory, reviewLeaderApplication } from '../core/auth.js';
 import { installBanner } from '../core/pwa.js';
 import { themeToggle } from '../core/theme.js';
 
 const pendingList = () => S.users.filter((u) => u.communityId === me().communityId && u.role === 'leader' && u.status === 'pending');
 const leaders = () => S.users.filter((u) => u.communityId === me().communityId && u.role === 'leader' && u.status === 'active');
+let applicationRefreshTimer = null, applicationRefreshBusy = false;
+async function refreshApplications() {
+  if (applicationRefreshBusy || document.visibilityState === 'hidden' || !['#/leader', '#/leader/applications'].includes(location.hash) || !me() || !can('applications')) return;
+  applicationRefreshBusy = true;
+  try { if (await refreshDirectory()) rerender(); } catch (error) { console.warn('Leader application refresh failed:', error.message); }
+  finally { applicationRefreshBusy = false; }
+}
+function startApplicationRefresh() {
+  if (applicationRefreshTimer) return;
+  void refreshApplications();
+  applicationRefreshTimer = setInterval(() => { void refreshApplications(); }, 15000);
+  addEventListener('focus', refreshApplications);
+  document.addEventListener('visibilitychange', refreshApplications);
+}
 
 const appRow = (u, act) => `<div class="li" style="flex-wrap:wrap">${avatar(u.username, 44)}<span class="li-t"><b>${usernameHTML(u)}</b><small>${esc(positionOf(u))} · ${u.level} Level</small><small>Applied ${ago(u.appliedAt || Date.now())}</small></span>
   ${act ? `<span class="row"><button class="btn ok sm" data-a="app-ok" data-id="${u.id}">Approve</button><button class="btn danger-o sm" data-a="app-no" data-id="${u.id}">Reject</button></span>` : ''}</div>`;
 
 export const dashboard = {
+  mount: startApplicationRefresh,
   render() {
     const u = me(), c = communityOf(), d = cdata();
     const pend = pendingList();
@@ -39,6 +54,7 @@ export const dashboard = {
 
 export const applications = {
   perm: 'applications',
+  mount: startApplicationRefresh,
   render() {
     const pend = pendingList();
     const rej = S.users.filter((u) => u.communityId === me().communityId && u.role === 'leader' && u.status === 'rejected');

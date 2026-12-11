@@ -72,7 +72,7 @@ assert.match(chatUi, /presencePoll = setInterval\(\(\) => \{[\s\S]*?\}, 6000\)/)
 assert.match(chatUi, /scheduleSaveState\(\)/);
 assert.match(setup, /import \{ scheduleSaveState \} from '\.\.\/core\/storage\.js'/);
 assert.match(setup, /'setup-next': \(\) => \{[^\n]*scheduleSaveState\(0\)/);
-assert.match(sw, /cc-v13-class-data-normalization/);
+assert.match(sw, /cc-v14-leader-application-refresh/);
 assert.match(sw, /'\/js\/core\/merge\.js'/);
 assert.match(app, /addEventListener\('cc:remote-update'/);
 assert.match(presence, /typingUntil|lastSeen/);
