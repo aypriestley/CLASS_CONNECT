@@ -20,7 +20,7 @@ The private storage repository must be private and have the configured branch (n
 - Shared class chat, group chat, direct-message records, announcements, assignments, questions/answers, timetable, resources, class information, group/community settings and notifications.
 - PDF and voice-note file uploads.
 
-The browser keeps only an offline cache. The app loads the class's shared record after sign-in, schedules message saves immediately, and checks for other-device updates about every two seconds while the page is visible. Newly received messages refresh the open chat automatically.
+The browser keeps only an offline cache. The app loads the class's shared record after sign-in, autosaves changes, and checks for other-device updates approximately every six seconds.
 
 ## Administrator setup
 Before registering `aypriestley`, add `ADMIN_SETUP_KEY` to Vercel Environment Variables. Use a private random value of at least 24 characters. Open Leader Registration, enter the reserved username `aypriestley`, and the administrator setup-key field will appear. Enter the same key. Do not share it. The account is created once, receives every current leader permission in its assigned class, and has a diamond before its username. No other account can claim that username, including with different capitalization. The first leader for a school + department + level class community can register without approval. Additional leaders for that same class community must be approved by an active leader in that exact community; leaders from other departments or levels cannot approve them.
@@ -28,7 +28,7 @@ Before registering `aypriestley`, add `ADMIN_SETUP_KEY` to Vercel Environment Va
 ## Before launch
 Test two different accounts on separate browsers/devices and verify that messages, announcements, assignments, timetable updates and files appear on both. Also test logout, persistent login, account deletion, and access restrictions.
 
-**GitHub limitation:** each class's shared content is currently one JSON file, capped at 850 KB. Concurrent keyed message records are merged and retried after a SHA conflict; concurrent scalar edits keep the latest server value. Two-second polling increases GitHub API use, and delivery time still depends on network, Vercel and GitHub response times. GitHub is not a transactional or real-time database. This is a small pilot architecture, not a production WhatsApp-scale system. The administrator account receives all existing leader permissions within its own class community; this ZIP does not yet provide a global cross-school control centre.
+**GitHub limitation:** each class's shared content is currently one JSON file, capped at 850 KB. Simultaneous writes can conflict; the app detects this and reloads the latest version, and the last unsaved change may need to be entered again. The app polls for updates about every six seconds, so it is not instant like WhatsApp. GitHub is not a transactional or real-time database. This is a small pilot architecture, not a production WhatsApp-scale system. The administrator account receives all existing leader permissions within its own class community; this ZIP does not yet provide a global cross-school control centre.
 
 
 ## Private chat presence

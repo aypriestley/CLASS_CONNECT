@@ -19,7 +19,7 @@ document.addEventListener('change', (e) => {
 document.addEventListener('input', (e) => {
   const username = e.target.closest('input[name="username"]');
   if (username) {
-    const clean = username.value.replace(/[^A-Za-z0-9_.]/g, '').slice(0, 20);
+    const clean = username.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 20);
     if (username.value !== clean) { const pos = username.selectionStart; username.value = clean; username.setSelectionRange(Math.min(pos, clean.length), Math.min(pos, clean.length)); }
   }
   const el = e.target.closest('[data-input]');

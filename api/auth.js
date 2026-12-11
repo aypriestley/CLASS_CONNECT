@@ -22,15 +22,14 @@ async function writeDb(accounts, sha) {
   const body = { message: 'CLASS CONNECT account update', content: Buffer.from(JSON.stringify({ version: 1, accounts }, null, 2)).toString('base64'), branch: env('GITHUB_BRANCH','main'), ...(sha ? { sha } : {}) };
   const r = await fetch(dbUrl(), { method:'PUT', headers:{...headers(),'content-type':'application/json'}, body:JSON.stringify(body) });
   const d = await r.json().catch(()=>({}));
- if (!r.ok) throw new Error(d.message || `Could not save accounts to GitHub (${r.status}).`);
+  if (!r.ok) throw new Error(d.message || `Could not save accounts to GitHub (${r.status}).`);
 }
-const isShaConflict = (error) => /(?:409|sha|does not match|already exists|expected)/i.test(String(error?.message || error));
 const secret = () => { const s=env('AUTH_SECRET'); if(s.length<32) throw new Error('Set AUTH_SECRET in Vercel to a random value of at least 32 characters.'); return s; };
 function makeToken(user) { const payload=Buffer.from(JSON.stringify({id:user.id, exp:Date.now()+3650*86400000})).toString('base64url'); const sig=createHmac('sha256',secret()).update(payload).digest('base64url'); return `${payload}.${sig}`; }
 function readToken(req) { const raw=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1); if(!raw)return null; const [p,s]=raw.split('.'); if(!p||!s)return null; const expected=createHmac('sha256',secret()).update(p).digest(); let got; try{got=Buffer.from(s,'base64url')}catch{return null} if(got.length!==expected.length||!timingSafeEqual(got,expected))return null; try{const v=JSON.parse(Buffer.from(p,'base64url').toString()); return v.exp>Date.now()?v:null}catch{return null} }
 function setCookie(res, token) { res.setHeader('set-cookie', `${cookieName}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=34560000`); }
 function clearCookie(res) { res.setHeader('set-cookie', `${cookieName}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`); }
-const publicUser = u => { const {passwordHash, salt, ...safe}=u; return safe; };
+const publicUser = u => { const {passwordHash, salt, vipPaymentRefs, ...safe}=u; return safe; };
 const normCourse = value => String(value || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
 function makeDirectory(accounts, currentUser = null) {
  const seen = new Map();
@@ -41,7 +40,7 @@ function makeDirectory(accounts, currentUser = null) {
  const communities=[...seen.values()];
  const schools=[...new Map(communities.map(c=>[c.schoolId,{id:c.schoolId,name:c.school,key:String(c.school||'').toLowerCase()}])).values()];
  const departments=[...new Map(communities.map(c=>[c.deptId,{id:c.deptId,schoolId:c.schoolId,name:c.dept,key:String(c.dept||'').toLowerCase()}])).values()];
- const users=currentUser?.communityId ? accounts.filter(a=>a.communityId===currentUser.communityId).map(publicUser) : [];
+ const users=currentUser?.isAdmin ? accounts.map(publicUser) : (currentUser?.communityId ? accounts.filter(a=>a.communityId===currentUser.communityId).map(publicUser) : []);
  return {schools,departments,communities,users};
 }
 async function hashPassword(password,salt=randomBytes(16).toString('hex')) { const key=await scrypt(password,salt,64); return {salt,passwordHash:Buffer.from(key).toString('hex')}; }
@@ -56,7 +55,7 @@ async function handler(req,res) {
   const db=await readDb();
   if(action==='register'){
    const username=String(input.username||'').trim(); const password=String(input.password||'');
-   if(!/^[A-Za-z0-9_.]{3,20}$/.test(username))return send(res,400,{error:'Username must be 3–20 letters, numbers, dots or underscores.'});
+   if(!/^[A-Za-z0-9]{3,20}$/.test(username))return send(res,400,{error:'Username must be 3–20 letters and numbers only.'});
    if(password.length<8 || !/[A-Za-z]/.test(password)||!/[0-9]/.test(password))return send(res,400,{error:'Password must be at least 8 characters and include a letter and a number.'});
    if(db.accounts.some(a=>a.username.toLowerCase()===username.toLowerCase()))return send(res,409,{error:'That username is already taken.'});
    const wantsAdmin=username.toLowerCase()===ADMIN_USERNAME;
@@ -103,34 +102,15 @@ async function handler(req,res) {
    const actor=db.accounts[index];
    const target=db.accounts.find(a=>a.id===targetId&&a.role==='leader'&&a.status==='pending');
    if(!target)return send(res,404,{error:'That pending leader application could not be found.'});
-   const authorised=actor.role==='leader'&&actor.status==='active'&&actor.communityId===target.communityId&&(actor.isAdmin||actor.founding||actor.perms?.applications===true);
-   if(!authorised)return send(res,403,{error:'Only an active leader of this same course community with application-review permission can decide this application.'});
+   const authorised=actor.isAdmin || (actor.role==='leader'&&actor.status==='active'&&actor.communityId===target.communityId&&(actor.founding||actor.perms?.applications===true));
+   if(!authorised)return send(res,403,{error:'Only an authorised community leader or the platform administrator can decide this application.'});
    target.status=decision==='approve'?'active':'rejected';
    if(decision==='approve')target.perms=target.perms||{};
    await writeDb(db.accounts,db.sha);
    return send(res,200,{ok:true,user:publicUser(target),users:db.accounts.filter(a=>a.communityId===actor.communityId).map(publicUser)});
   }
-  if(action==='publish-community'){
-   const actor=db.accounts[index];
-   if(actor.role!=='leader'||actor.status!=='active'||(!actor.founding&&!actor.isAdmin))return send(res,403,{error:'Only the founding leader can publish this community.'});
-   const communityId=actor.communityId;
-   for(let attempt=0;;attempt++){
-   const latest=attempt===0?db:await readDb();
-   const accounts=latest.accounts;
-    const current=accounts.find(a=>a.id===actor.id);
-    if(!current||current.role!=='leader'||current.status!=='active'||(!current.founding&&!current.isAdmin))return send(res,403,{error:'Only the founding leader can publish this community.'});
-    accounts.filter(a=>a.communityId===communityId).forEach(a=>{a.communityStatus='published';a.setupStep=6;});
-    try{
-     await writeDb(accounts,latest.sha);
-     const user=accounts.find(a=>a.id===actor.id);
-     return send(res,200,{ok:true,user:publicUser(user),directory:makeDirectory(accounts,user)});
-    }catch(error){
-     if(!isShaConflict(error)||attempt>=3)throw error;
-    }
-   }
-  }
   if(action==='delete'){db.accounts.splice(index,1);await writeDb(db.accounts,db.sha);clearCookie(res);return send(res,200,{ok:true});}
-  if(action==='update'){const username=String(input.username||'').trim();if(db.accounts[index].isAdmin)return send(res,403,{error:'The administrator username is reserved and cannot be changed.'});if(!/^[A-Za-z0-9_.]{3,20}$/.test(username))return send(res,400,{error:'Invalid username.'});if(username.toLowerCase()===ADMIN_USERNAME)return send(res,409,{error:'That username is reserved.'});if(db.accounts.some((a,i)=>i!==index&&a.username.toLowerCase()===username.toLowerCase()))return send(res,409,{error:'That username is already taken.'});db.accounts[index].username=username;await writeDb(db.accounts,db.sha);return send(res,200,{user:publicUser(db.accounts[index])});}
+  if(action==='update'){const username=String(input.username||'').trim();if(db.accounts[index].isAdmin)return send(res,403,{error:'The administrator username is reserved and cannot be changed.'});if(!/^[A-Za-z0-9]{3,20}$/.test(username))return send(res,400,{error:'Invalid username.'});if(username.toLowerCase()===ADMIN_USERNAME)return send(res,409,{error:'That username is reserved.'});if(db.accounts.some((a,i)=>i!==index&&a.username.toLowerCase()===username.toLowerCase()))return send(res,409,{error:'That username is already taken.'});db.accounts[index].username=username;await writeDb(db.accounts,db.sha);return send(res,200,{user:publicUser(db.accounts[index])});}
   return send(res,400,{error:'Unknown account action.'});
  }catch(e){return send(res,503,{error:e.message||'Account service unavailable.'});}
 }

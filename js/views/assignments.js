@@ -109,7 +109,7 @@ function repliesSheet(id) {
     const t = e.target.t.value.trim();
     if (!t && !atts.length) { const er = s.el.querySelector('[data-err]'); er.textContent = 'Write a reply or attach a PDF.'; er.hidden = false; return; }
     a.replies.push({ id: uid('rp'), authorId: me().id, text: t, ts: Date.now(), attachments: atts });
-    const ids = new Set(); const re = /@([A-Za-z0-9_.]{2,20})/g; let x;
+    const ids = new Set(); const re = /@([A-Za-z0-9]{2,20})/g; let x;
     while ((x = re.exec(t))) { const o = S.users.find((v) => v.communityId === me().communityId && v.status === 'active' && v.username.toLowerCase() === x[1].toLowerCase()); if (o && o.id !== me().id) ids.add(o.id); }
     if (ids.size) notify([...ids], { type: 'mention', title: `${me().username} mentioned you`, body: `In a reply on "${a.title}"`, route: '/assignments' });
     atts = []; paint(false); toast('Reply posted.', 'ok');

@@ -3,38 +3,24 @@ import { ic } from '../core/icons.js';
 import { esc, ago, fmtDate, uid } from '../core/util.js';
 import { go, rerender } from '../core/router.js';
 import { header, empty, searchBox, openForm, openSheet, confirmDialog, toast, registerActions, badge, avatar, usernameHTML } from '../core/ui.js';
-import { S, PERMS, levelsInDept, me, communityOf, cdata, can, isFounder, positionOf, membersOf, userById, communityName, notify } from '../core/store.js';
+import { S, PERMS, levelsInDept, me, communityOf, cdata, can, isFounder, positionOf, membersOf, userById, communityName, notify, isAdmin } from '../core/store.js';
 import { dmUnreadForLeader } from '../core/dmstate.js';
-import { refreshDirectory, reviewLeaderApplication } from '../core/auth.js';
+import { reviewLeaderApplication } from '../core/auth.js';
 import { installBanner } from '../core/pwa.js';
 import { themeToggle } from '../core/theme.js';
 
 const pendingList = () => S.users.filter((u) => u.communityId === me().communityId && u.role === 'leader' && u.status === 'pending');
 const leaders = () => S.users.filter((u) => u.communityId === me().communityId && u.role === 'leader' && u.status === 'active');
-let applicationRefreshTimer = null, applicationRefreshBusy = false;
-async function refreshApplications() {
-  if (applicationRefreshBusy || document.visibilityState === 'hidden' || !['#/leader', '#/leader/applications'].includes(location.hash) || !me() || !can('applications')) return;
-  applicationRefreshBusy = true;
-  try { if (await refreshDirectory()) rerender(); } catch (error) { console.warn('Leader application refresh failed:', error.message); }
-  finally { applicationRefreshBusy = false; }
-}
-function startApplicationRefresh() {
-  if (applicationRefreshTimer) return;
-  void refreshApplications();
-  applicationRefreshTimer = setInterval(() => { void refreshApplications(); }, 15000);
-  addEventListener('focus', refreshApplications);
-  document.addEventListener('visibilitychange', refreshApplications);
-}
 
 const appRow = (u, act) => `<div class="li" style="flex-wrap:wrap">${avatar(u.username, 44)}<span class="li-t"><b>${usernameHTML(u)}</b><small>${esc(positionOf(u))} · ${u.level} Level</small><small>Applied ${ago(u.appliedAt || Date.now())}</small></span>
   ${act ? `<span class="row"><button class="btn ok sm" data-a="app-ok" data-id="${u.id}">Approve</button><button class="btn danger-o sm" data-a="app-no" data-id="${u.id}">Reject</button></span>` : ''}</div>`;
 
 export const dashboard = {
-  mount: startApplicationRefresh,
   render() {
     const u = me(), c = communityOf(), d = cdata();
     const pend = pendingList();
     const tiles = [
+      ...(isAdmin(u) ? [['/leader/platform', 'shield', 'Platform Console', null]] : []),
       ['/academics', 'book', 'Resources', 'resources'], ['/questions', 'help', 'Questions', 'questions'], ['/answers', 'reply', 'Answers', 'answers'],
       ['/assignments', 'clipboard', 'Assignments', 'assignments'], ['/announcements', 'megaphone', 'Announcements', 'announcements'], ['/leader/inbox', 'inbox', 'Inbox', 'inbox'],
       ['/leader/moderation', 'shield', 'Chat moderation', 'moderation'], ['/leader/lounge', 'lock', 'Leaders only', null], ['/leader/settings', 'sliders', 'Settings', 'settings'],
@@ -54,7 +40,6 @@ export const dashboard = {
 
 export const applications = {
   perm: 'applications',
-  mount: startApplicationRefresh,
   render() {
     const pend = pendingList();
     const rej = S.users.filter((u) => u.communityId === me().communityId && u.role === 'leader' && u.status === 'rejected');
@@ -85,6 +70,91 @@ export function permsSheet(id) {
     s.close(); toast('Permissions saved.', 'ok'); rerender();
   };
 }
+
+export const platformAdmin = {
+  perm: 'platform',
+  render() {
+    return `${header({ title: 'Platform Console', sub: 'Global oversight across every school and community', back: '/leader' })}
+      <div id="platform-console"><div class="card"><p class="muted">Loading platform activity…</p></div></div>`;
+  },
+  mount(root) {
+    const host = root.querySelector('#platform-console');
+    if (!host) return;
+    const load = async () => {
+      host.innerHTML = '<div class="card"><p class="muted">Loading all communities and activity…</p></div>';
+      try {
+        const response = await fetch('/api/platform-admin', { credentials: 'include', cache: 'no-store' });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not load platform activity.');
+        const communities = data.communities || [];
+        const accounts = data.accounts || [];
+        const activity = data.activity || [];
+        host.innerHTML = `<div class="stat-grid"><div class="stat"><span class="li-ic">${ic('users',22)}</span><div><b>${accounts.length}</b><small>Accounts platform-wide</small></div></div><div class="stat"><span class="li-ic gr">${ic('globe',22)}</span><div><b>${communities.length}</b><small>Communities</small></div></div><div class="stat"><span class="li-ic or">${ic('activity',22)}</span><div><b>${activity.length}</b><small>Recent activity items</small></div></div></div>
+          <div class="sec-h"><h2>All schools and communities</h2></div>
+          ${communities.length ? `<div class="list">${communities.map(c=>`<div class="card" style="margin-bottom:10px"><div class="row"><div class="grow"><b>${esc(c.school)} · ${esc(c.dept)} ${c.level}L</b><small class="muted">${esc(c.status)} · ${c.memberCount} accounts · ${c.leaderCount} leaders · ${c.reportCount} reports</small></div><span class="badge">${c.activityCount} activities</span><button class="btn outline sm" data-admin-inspect-community data-cid="${esc(c.id)}">Inspect activity</button><button class="btn danger-o sm" data-admin-remove-community data-cid="${esc(c.id)}">Delete community</button></div><div class="row" style="flex-wrap:wrap;margin-top:10px;gap:7px">${(c.courses||[]).map(course=>`<span class="badge">${esc(course)} <button class="icon-btn sm" data-admin-remove-course data-cid="${esc(c.id)}" data-course="${esc(course)}" aria-label="Remove course ${esc(course)}">${ic('close',12)}</button></span>`).join('')}</div></div>`).join('')}</div>` : empty({icon:'globe',title:'No communities found'})}
+          <div class="sec-h"><h2>Platform-wide recent activity</h2></div>
+          ${activity.length ? `<div class="list">${activity.map(a=>`<div class="li"><span class="li-ic">${ic(a.type.toLowerCase().includes('message')||a.type.toLowerCase().includes('chat')?'chat':'activity',18)}</span><span class="li-t"><b>${esc(a.type)} · ${esc(a.by)}</b><small>${esc(a.community)}</small><small>${esc(a.text)}</small></span><small class="muted">${a.ts?ago(a.ts):''}</small></div>`).join('')}</div>` : '<p class="muted">No activity has been recorded yet.</p>'}
+          <div class="sec-h"><h2>Grant free VIP access</h2></div><form class="card stack" data-admin-vip-form><p class="muted" style="margin:0">Enter an exact username and choose how long their free VIP access should last. Lifetime access never expires.</p><label class="field"><span>Student username</span><input name="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9]{3,20}" autocomplete="off" placeholder="e.g. Student123"></label><label class="field"><span>VIP duration</span><select name="duration"><option value="30">30 days</option><option value="7">7 days</option><option value="90">90 days</option><option value="180">180 days</option><option value="365">1 year</option><option value="lifetime">Lifetime</option></select></label><button class="btn orange" type="submit">Grant free VIP</button></form>
+          <div class="sec-h"><h2>All registered accounts</h2></div><div class="card"><div class="list">${accounts.map(a=>`<div class="li"><span class="li-t"><b>${usernameHTML(a)}</b><small>${esc(a.role)} · ${esc(a.school||'')} · ${esc(a.dept||'')} ${a.level||''}L · ${esc(a.status||'')}</small></span>${a.status==='pending'&&a.role==='leader'?`<span class="row"><button class="btn ok sm" data-admin-leader-decision="approve" data-id="${esc(a.id)}">Approve</button><button class="btn danger-o sm" data-admin-leader-decision="reject" data-id="${esc(a.id)}">Reject</button></span>`:a.isAdmin?badge('Platform admin','dark'):(a.vipLifetime||a.vipUntil>Date.now())?badge(a.vipLifetime?'Lifetime VIP':'VIP','or'):''}</div>`).join('')}</div></div>`;
+      } catch (error) { host.innerHTML = `<div class="banner wn">${ic('alert',18)}<span>${esc(error.message || 'Could not load platform activity.')}</span></div>`; }
+    };
+    void load();
+    host.addEventListener('submit', async (event) => {
+      const form = event.target.closest('[data-admin-vip-form]');
+      if (!form) return;
+      event.preventDefault();
+      const submit = form.querySelector('button[type="submit"]');
+      const values = new FormData(form);
+      submit.disabled = true;
+      try {
+        const response = await fetch('/api/platform-admin', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'grant-vip', username: String(values.get('username') || '').trim(), duration: String(values.get('duration') || '30') }) });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Could not grant VIP access.');
+        toast(result.vipLifetime ? `${result.username} now has lifetime VIP access.` : `Free VIP granted to ${result.username}.`, 'ok');
+        form.reset();
+        await load();
+      } catch (error) { toast(error.message || 'Could not grant VIP access.', 'err'); submit.disabled = false; }
+    });
+    host.addEventListener('click', async (event) => {
+      const inspectButton = event.target.closest('[data-admin-inspect-community]');
+      if (inspectButton) {
+        inspectButton.disabled = true;
+        try {
+          const response = await fetch(`/api/platform-admin?communityId=${encodeURIComponent(inspectButton.dataset.cid)}`, { credentials: 'include', cache: 'no-store' });
+          const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Could not load community activity.');
+          const items = (result.activity || []).sort((a,b)=>b.ts-a.ts);
+          openSheet(`<div class="sheet-h"><div><h3>${esc(result.community.school)} · ${esc(result.community.dept)} ${result.community.level}L</h3><small class="muted">Full community activity · ${items.length} records</small></div><button class="icon-btn" data-sheet-close aria-label="Close">${ic('close')}</button></div>${items.length?`<div class="list">${items.map(a=>`<div class="li"><span class="li-t"><b>${esc(a.type)} · ${esc(a.by)}</b><small>${esc(a.text)}</small><small class="muted">${a.ts?new Date(a.ts).toLocaleString():''}</small></span></div>`).join('')}</div>`:'<p class="muted">No activity recorded in this community.</p>'}`, { wide: true });
+        } catch (error) { toast(error.message || 'Could not inspect community activity.', 'err'); }
+        finally { inspectButton.disabled = false; }
+        return;
+      }
+      const communityButton = event.target.closest('[data-admin-remove-community]');
+      if (communityButton) {
+        if (!(await confirmDialog({ title: 'Delete this community?', message: 'This permanently removes the community, its saved class activity and every account registered in it. Affected students and leaders will need to register again in another community.', confirmLabel: 'Delete community', danger: true }))) return;
+        communityButton.disabled = true;
+        try { const response = await fetch('/api/platform-admin', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'remove-community', communityId: communityButton.dataset.cid }) }); const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Could not delete community.'); toast('Community deleted.', 'ok'); await load(); } catch (error) { communityButton.disabled = false; toast(error.message || 'Could not delete community.', 'err'); }
+        return;
+      }
+      const decisionButton = event.target.closest('[data-admin-leader-decision]');
+      if (decisionButton) {
+        decisionButton.disabled = true;
+        try { await reviewLeaderApplication(decisionButton.dataset.id, decisionButton.dataset.adminLeaderDecision); toast(`Leader application ${decisionButton.dataset.adminLeaderDecision}d.`, 'ok'); await load(); }
+        catch (error) { decisionButton.disabled = false; toast(error.message || 'Could not update leader application.', 'err'); }
+        return;
+      }
+      const button = event.target.closest('[data-admin-remove-course]');
+      if (!button) return;
+      if (!(await confirmDialog({ title: 'Remove this course?', message: `Remove “${button.dataset.course}” from this community? This action affects its shared course list.`, confirmLabel: 'Remove course', danger: true }))) return;
+      button.disabled = true;
+      try {
+        const response = await fetch('/api/platform-admin', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'remove-course', communityId: button.dataset.cid, course: button.dataset.course }) });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Could not remove course.');
+        toast('Course removed.', 'ok'); await load();
+      } catch (error) { button.disabled = false; toast(error.message || 'Could not remove course.', 'err'); }
+    });
+  },
+};
 
 registerActions({
   'app-ok': async (el) => {

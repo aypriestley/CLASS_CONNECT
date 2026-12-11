@@ -3,7 +3,7 @@ import { ic, logoFull } from './icons.js';
 import { esc } from './util.js';
 import { avatar, usernameHTML } from './ui.js';
 import { themeToggle } from './theme.js';
-import { me, isLeader, can, unreadCount, S, communityOf, positionOf } from './store.js';
+import { me, isLeader, isAdmin, can, unreadCount, S, communityOf, positionOf } from './store.js';
 import { dmUnreadForLeader } from './dmstate.js';
 
 const pendingCount = () => S.users.filter((u) => u.communityId === me()?.communityId && u.role === 'leader' && u.status === 'pending').length;
@@ -74,6 +74,7 @@ function sideItems(u) {
       L('/leader/lounge', 'Leaders only', 'lock', null),
     ]],
     ['Manage', [
+      ...(isAdmin(u) ? [L('/leader/platform', 'Platform console', 'shield', 'platform')] : []),
       L('/leader/settings', 'Community settings', 'sliders', 'settings'),
       L('/notifications', 'Notifications', 'bell', null, { badge: unreadCount() }),
       L('/account', 'Account', 'user', null),

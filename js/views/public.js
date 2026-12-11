@@ -10,7 +10,7 @@ import { enterExample } from '../core/sandbox.js';
 import { signUpAccount, signInAccount, signOutAccount, authConfigured, authStatusMessage, resubmitLeaderApplication } from '../core/auth.js';
 import {
   S, LEVELS, POSITIONS, me, communityOf, findCommunity, logout,
-  membersOf, positionOf, communityName, cleanName, schoolMatch, deptMatch, joinableSchools, joinableDepts, joinableLevels,
+  membersOf, positionOf, communityName, cleanName, schoolMatch, deptMatch, joinableSchools, joinableDepts, joinableLevels, registeredSchools, registeredDepts, registeredLevels,
   levelsInDept,
 } from '../core/store.js';
 
@@ -69,15 +69,15 @@ export const accountType = {
 /* ---------- STUDENT registration: choose only from records leaders have established ---------- */
 const st = { schoolId: '', deptId: '', level: '' };
 const studentSelects = () => {
-  const schools = joinableSchools();
-  const depts = st.schoolId ? joinableDepts(st.schoolId) : [];
-  const levels = st.deptId ? joinableLevels(st.deptId) : [];
+  const schools = registeredSchools();
+  const depts = st.schoolId ? registeredDepts(st.schoolId) : [];
+  const levels = st.deptId ? registeredLevels(st.deptId) : [];
   return `${fld('schoolId', 'School', `<select name="schoolId" id="f_schoolId" data-change="reg-student">${opts(schools.map((s) => ({ v: s.id, l: s.name })), st.schoolId, 'Select your school')}</select>`)}
   ${fld('deptId', 'Department', `<select name="deptId" id="f_deptId" data-change="reg-student" ${st.schoolId ? '' : 'disabled'}>${opts(depts.map((d) => ({ v: d.id, l: d.name })), st.deptId, st.schoolId ? 'Select your department' : 'Choose a school first')}</select>`)}
   ${fld('level', 'Level', `<select name="level" id="f_level" data-change="reg-student" ${st.deptId ? '' : 'disabled'}>${opts(levels.map((l) => ({ v: l, l: l + ' Level' })), st.level, st.deptId ? 'Select your level' : 'Choose a department first')}</select>`)}`;
 };
 const studentPanel = () => {
-  if (!st.level) return `<div class="steps-note">${ic('info', 18)}<span>Choose your school, department and level. You can only join communities that class leaders have already created.</span></div>`;
+  if (!st.level) return `<div class="steps-note">${ic('info', 18)}<span>Choose a school, department and level already registered by a leader. You can join once that community is published.</span></div>`;
   const c = findCommunity(st.schoolId, st.deptId, st.level);
   if (!c || c.status !== 'published') return `<div class="banner wn">${ic('hourglass', 20)}<div><b>This community is not open yet</b><br>Its leader hasn't published it.</div></div>`;
   return `<div class="path"><b>${esc(c.school)}</b>${ic('chevR', 14)}<b>${esc(c.dept)}</b>${ic('chevR', 14)}<b>${c.level} Level</b></div><div class="banner">${ic('check', 20)}<div><b>${esc(communityName(c))} Community found</b><br>${membersOf(c.id).length} member${membersOf(c.id).length === 1 ? '' : 's'}. You can join it now.</div></div>`;
@@ -85,11 +85,11 @@ const studentPanel = () => {
 export const registerStudent = {
   shell: 'plain',
   render() {
-    const none = joinableSchools().length === 0;
+    const none = registeredSchools().length === 0;
     return `<div class="plain"><div class="plain-in">${top('/account-type')}<h1 class="page-t">Student Registration</h1><p class="page-s">Join your class community</p>${authNotice()}
     ${none ? `<div class="card empty" style="margin-bottom:14px"><span class="empty-ic">${ic('globe', 28)}</span><h3>No communities yet</h3><p>Students can only join communities that class leaders have created. Ask your class representative to register as a leader first, or register as one if that is you.</p><a class="btn orange sm" href="#/register/leader">Register as a leader</a></div>` : `
     <form data-form="register-student" novalidate>
-      ${fld('username', 'Username', '<input id="f_username" name="username" maxlength="20" pattern="[A-Za-z0-9_.]{3,20}" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="e.g. JohnDoe">', '3–20 letters, numbers, dots or underscores.')}
+      ${fld('username', 'Username', '<input id="f_username" name="username" maxlength="20" pattern="[A-Za-z0-9]{3,20}" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="e.g. JohnDoe">', '3–20 letters and numbers only.')}
             <div id="sel">${studentSelects()}</div><div id="match">${studentPanel()}</div>
       ${pwField('Create a password')}
       <button class="btn primary block" type="submit" >Join Community</button></form>`}
@@ -163,7 +163,7 @@ export const registerLeader = {
     ov.school = ov.dept = false;
     return `<div class="plain"><div class="plain-in">${top('/account-type')}<h1 class="page-t">Leader Registration</h1><p class="page-s">Establish your class community, or apply to lead an existing one</p>${authNotice()}
     <form data-form="register-leader" novalidate>
-      ${fld('username', 'Username', '<input id="f_username" name="username" maxlength="20" pattern="[A-Za-z0-9_.]{3,20}" autocomplete="username" autocapitalize="off" spellcheck="false" data-input="admin-name" placeholder="e.g. Leader01">', '3–20 letters, numbers, dots or underscores.')}
+      ${fld('username', 'Username', '<input id="f_username" name="username" maxlength="20" pattern="[A-Za-z0-9]{3,20}" autocomplete="username" autocapitalize="off" spellcheck="false" data-input="admin-name" placeholder="e.g. Leader01">', '3–20 letters and numbers only.')}
       <div id="admin-key-field" hidden>${fld('adminSetupKey', 'Administrator setup key', '<input id="f_adminSetupKey" name="adminSetupKey" type="password" autocomplete="off" placeholder="Enter the private setup key">', 'Only the project owner should have this key.')}</div>
             ${fld('school', 'School name', '<input id="f_school" name="school" maxlength="90" autocomplete="off" data-input="lead-live" placeholder="Full name, e.g. Federal University of Technology, Akure">', 'Type the institution\'s full official name.')}
       ${fld('dept', 'Department name', '<input id="f_dept" name="dept" maxlength="80" autocomplete="off" data-input="lead-live" placeholder="Full name, e.g. Computer Science">')}
@@ -179,7 +179,7 @@ export const registerLeader = {
 
 const checkUser = (f) => {
   const u = f.username.value.trim();
-  if (!/^[A-Za-z0-9_.]{3,20}$/.test(u)) { fieldErr(f, 'username', 'Use 3–20 letters, numbers, dots or underscores.'); return null; }
+  if (!/^[A-Za-z0-9]{3,20}$/.test(u)) { fieldErr(f, 'username', 'Use 3–20 letters and numbers only.'); return null; }
   if (S.users.some((x) => x.username.toLowerCase() === u.toLowerCase())) { fieldErr(f, 'username', 'That username is already taken.'); return null; }
   return u;
 };

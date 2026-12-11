@@ -10,7 +10,7 @@ import { clearBlobCache, loadState, startAutosave } from './core/storage.js';
 import { initTheme } from './core/theme.js';
 import { initPwa } from './core/pwa.js';
 import { loadConfig, remoteOn } from './core/config.js';
-import { initAuth } from './core/auth.js';
+import { initAuth, verifyVipPayment } from './core/auth.js';
 import { exitExample } from './core/sandbox.js';
 import * as pub from './views/public.js';
 import { setup } from './views/setup.js';
@@ -28,6 +28,11 @@ async function boot() {
   await loadConfig();
   if (remoteOn()) clearBlobCache(); // remove any legacy on-device copies when private cloud files are enabled
   await initAuth();
+  const paystackReference = new URLSearchParams(location.search).get('reference');
+  if (paystackReference && location.search.includes('paystack_callback')) {
+    try { await verifyVipPayment(paystackReference); history.replaceState(null, '', location.pathname); location.hash = '/account'; }
+    catch (error) { history.replaceState(null, '', location.pathname); console.warn('VIP payment verification failed:', error.message); }
+  }
   await loadState(); // loads the shared class records from the private GitHub repository
   initTheme();
   initPwa();
@@ -47,17 +52,12 @@ setRoutes([
   ['/assignments', assignments, 'member'],
   ['/questions', qa.questions, 'member'], ['/questions/:id', qa.question, 'member'], ['/answers', qa.answers, 'member'], ['/answers/:id', qa.answerPage, 'member'],
   ['/notifications', nt.notifications, 'member'], ['/account', nt.account, 'member'],
-  ['/leader', ld.dashboard, 'leader'], ['/leader/applications', ld.applications, 'leader'], ['/leader/members', ld.members, 'leader'], ['/leader/team', ld.team, 'leader'],
+  ['/leader', ld.dashboard, 'leader'], ['/leader/platform', ld.platformAdmin, 'leader'], ['/leader/applications', ld.applications, 'leader'], ['/leader/members', ld.members, 'leader'], ['/leader/team', ld.team, 'leader'],
   ['/leader/settings', ld.settings, 'leader'], ['/leader/inbox', msg.inbox, 'leader'], ['/leader/inbox/:id', msg.inboxThread, 'leader'],
   ['/leader/lounge', msg.lounge, 'leader'], ['/leader/moderation', msg.moderation, 'leader'],
 ]);
 
 const app = document.getElementById('app');
-
-addEventListener('cc:remote-update', () => {
-  const root = app.querySelector('.screen') || app;
-  root._chatRefresh?.();
-});
 
 const denied = (text) => `${header({ title: 'Access restricted', back: isLeader() ? '/leader' : '/home' })}${empty({ icon: 'lock', title: 'You do not have access', text })}`;
 
@@ -69,7 +69,7 @@ function guard(path, route) {
   if (!u) return a === 'public' ? null : '/';
   if (u.role === 'leader' && u.status !== 'active') return path === '/status' ? null : '/status';
   const c = communityOf(u);
-  if (u.role === 'leader' && c?.status === 'setup') return path === '/setup' ? null : '/setup';
+  if (u.role === 'leader' && c?.status === 'setup' && !u.isAdmin) return path === '/setup' ? null : '/setup';
   if (a === 'public') return u.role === 'leader' ? '/leader' : '/home';
   if (a === 'applicant') return u.role === 'leader' ? '/leader' : '/home';
   if (a === 'founder') return u.founding && c?.status === 'setup' ? null : '/leader';

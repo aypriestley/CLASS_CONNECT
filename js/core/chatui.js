@@ -2,8 +2,8 @@
 // Text + voice notes (+ PDF where enabled). No stickers, images or video, by design.
 import { ic } from './icons.js';
 import { esc, fmtTime, dayLabel, fmtDur, pickPdf, hash, uid } from './util.js';
-import { putBlob, cacheUrl, blobUrl, scheduleSaveState } from './storage.js';
-import { avatar, pdfChip, registerAtts, openSheet, toast, skeleton, empty, pdfNote, richText } from './ui.js';
+import { putBlob, cacheUrl, blobUrl } from './storage.js';
+import { avatar, pdfChip, registerAtts, openSheet, openForm, toast, skeleton, empty, pdfNote, richText, isVip } from './ui.js';
 import { Recorder, toggleVoice, stopAllVoice } from './voice.js';
 import { S } from './store.js';
 
@@ -61,7 +61,7 @@ export function mountChat(root, cfg) {
     const readAt = typeof cfg.readAt === 'function' ? Number(cfg.readAt() || 0) : 0;
     const receipt = w.mine && readAt > Number(m.ts || 0) ? '<span class="read-receipt" aria-label="Seen">Seen</span>' : '';
     const name = w.mine && !w.ghost ? '' : `<div class="b-name">${!w.mine && w.role ? '<span class="leader-diamond" title="Approved leader" aria-label="Approved leader">💎</span>' : ''}${esc(w.mine ? 'You' : w.name)}${w.ghost ? `<span class="ghost-tag">${ic('ghost', 11)} ${w.mine ? 'Ghost' : 'Anonymous'}</span>` : ''}${w.role ? `<span class="role">${esc(w.role)}</span>` : ''}</div>`;
-    return `<div class="${cls}">${av}<div class="bubble" role="button" tabindex="0" data-c="bubble" data-id="${m.id}">${name}${quote}${content}<div class="b-time">${m.pinned ? `<span class="pin-tag">${ic('pin', 11)} Pinned</span>` : ''}${m.flagged && cfg.showFlags ? `<span class="badge or">${ic('flag', 11)} Reported</span>` : ''}${fmtTime(m.ts)}${receipt}</div></div></div>`;
+    return `<div class="${cls}">${av}<div class="bubble" role="button" tabindex="0" data-c="bubble" data-id="${m.id}">${name}${quote}${content}<div class="b-time">${m.pinned ? `<span class="pin-tag">${ic('pin', 11)} Pinned</span>` : ''}${m.flagged && cfg.showFlags ? `<span class="badge or">${ic('flag', 11)} Reported</span>` : ''}${fmtTime(m.ts)}${m.editedAt ? '<span class="edited-tag">edited</span>' : ''}${receipt}</div></div></div>`;
   };
   const listHTML = () => {
     const all = cfg.getMessages();
@@ -87,7 +87,7 @@ export function mountChat(root, cfg) {
     const p = pinned();
     if (!p.length) { pinsEl.innerHTML = ''; return; }
     const m = p[p.length - 1];
-    pinsEl.innerHTML = `<button type="button" class="pin-strip" data-c="pins" aria-label="Pinned messages">${ic('pin', 18)}<span class="grow"><b>${p.length > 1 ? p.length + ' PINNED MESSAGES' : 'PINNED BY A LEADER'}</b><span class="t">${esc(cfg.who(m).name)}: ${esc(preview(m))}</span></span>${p.length > 1 ? ic('chevR', 16) : ''}</button>`;
+    pinsEl.innerHTML = `<button type="button" class="pin-strip" data-c="pins" aria-label="Pinned messages">${ic('pin', 18)}<span class="grow"><b>${p.length > 1 ? p.length + ' PINNED MESSAGES' : 'PINNED MESSAGE'}</b><span class="t">${esc(cfg.who(m).name)}: ${esc(preview(m))}</span></span>${p.length > 1 ? ic('chevR', 16) : ''}</button>`;
   }
   function jumpTo(id) {
     const b = body.querySelector(`[data-id="${id}"]`);
@@ -143,7 +143,6 @@ export function mountChat(root, cfg) {
     const base = () => { const b = { replyTo, ghost: st.ghost && !!cfg.allowGhost }; replyTo = null; return b; };
     if (text) cfg.onSend({ ...base(), type: 'text', text });
     st.atts.forEach((f) => cfg.onSend({ ...base(), type: 'pdf', file: f }));
-    scheduleSaveState();
     st.text = ''; st.atts = []; st.reply = null;
     drawComposer();
     refresh(true);
@@ -174,11 +173,7 @@ export function mountChat(root, cfg) {
     }
     if (c === 'vn') {
       const m = cfg.getMessages().find((x) => x.id === t.dataset.id);
-      if (m) {
-        const url = m.hasAudio ? await blobUrl('voice:' + m.id) : null;
-        if (m.hasAudio && !url) return toast('This voice note is unavailable right now. Please try again later.', 'err');
-        toggleVoice(m.id, url, m.dur, { set: (p, x) => setVn(m.id, p, x), error: () => toast('The voice note could not be played.', 'err') });
-      }
+      if (m) { const url = m.hasAudio ? await blobUrl('voice:' + m.id) : null; toggleVoice(m.id, url, m.dur, { set: (p, x) => setVn(m.id, p, x) }); }
       return;
     }
     if (c === 'pins') {
@@ -208,7 +203,7 @@ export function mountChat(root, cfg) {
       if (out.dur < 1.2 && out.real) { st.recState = 'idle'; drawComposer(); return toast('Voice note too short.', 'err'); }
       st.draft = out; st.recState = 'review'; return drawComposer();
     }
-    if (c === 'rev-play') return toggleVoice('draft', st.draft.url, st.draft.dur, { set: (p, x) => setVn('draft', p, x), error: () => toast('The voice note preview could not be played.', 'err') });
+    if (c === 'rev-play') return toggleVoice('draft', st.draft.url, st.draft.dur, { set: (p, x) => setVn('draft', p, x) });
     if (c === 'rec-send') {
       stopAllVoice();
       const d = st.draft;
@@ -218,7 +213,6 @@ export function mountChat(root, cfg) {
         catch (error) { st.recState = 'idle'; st.draft = null; drawComposer(); return toast(error.message || 'Voice note upload failed.', 'err'); }
       }
       cfg.onSend({ id, type: 'voice', dur: Math.round(d.dur), hasAudio: !!d.blob, proto: !d.real, replyTo: st.reply?.id || null, ghost: st.ghost && !!cfg.allowGhost });
-      scheduleSaveState();
       st.draft = null; st.recState = 'idle'; st.reply = null;
       drawComposer(); refresh(true);
     }
@@ -247,7 +241,10 @@ export function mountChat(root, cfg) {
   function openMenu(id) {
     const m = cfg.getMessages().find((x) => x.id === id);
     if (!m || m.deleted) return;
-    const items = [{ k: 'reply', label: 'Reply', icon: 'reply' }, ...(cfg.canPin?.(m) ? [{ k: m.pinned ? 'unpin' : 'pin', label: m.pinned ? 'Unpin message' : 'Pin message', icon: 'pin' }] : []), ...(m.type === 'text' ? [{ k: 'copy', label: 'Copy text', icon: 'file' }] : []), ...(cfg.menu ? cfg.menu(m) : [])];
+    const own = m.senderId === cfg.me?.();
+    const vipOwn = own && isVip(S.users.find((u) => u.id === cfg.me?.()));
+    const mayPin = !!cfg.canPin?.(m) || vipOwn;
+    const items = [{ k: 'reply', label: 'Reply', icon: 'reply' }, ...(mayPin ? [{ k: m.pinned ? 'unpin' : 'pin', label: m.pinned ? 'Unpin message' : 'Pin my message', icon: 'pin' }] : []), ...(vipOwn && m.type === 'text' ? [{ k: 'edit', label: 'Edit my message', icon: 'edit' }] : []), ...(m.type === 'text' ? [{ k: 'copy', label: 'Copy text', icon: 'file' }] : []), ...(cfg.menu ? cfg.menu(m) : [])];
     const s = openSheet(`<div class="sheet-h"><h3>Message</h3><button class="icon-btn" data-sheet-close aria-label="Close">${ic('close')}</button></div>
       <div class="menu-list">${items.map((i) => `<button type="button" data-k="${i.k}" class="${i.danger ? 'danger' : ''}">${ic(i.icon, 20)}${esc(i.label)}</button>`).join('')}</div>`);
     s.el.addEventListener('click', (e) => {
@@ -265,6 +262,10 @@ export function mountChat(root, cfg) {
       else if (b.dataset.k === 'pin' || b.dataset.k === 'unpin') {
         m.pinned = b.dataset.k === 'pin'; m.pinnedBy = m.pinned ? cfg.me?.() : null;
         refresh(); toast(m.pinned ? 'Message pinned.' : 'Message unpinned.', 'ok');
+      }
+      else if (b.dataset.k === 'edit') {
+        if (!isVip(S.users.find((u) => u.id === cfg.me?.())) || m.senderId !== cfg.me?.() || m.type !== 'text') return toast('Message editing is a VIP privilege.', 'err');
+        openForm({ title: 'Edit your message', submitLabel: 'Save changes', values: { text: m.text || '' }, fields: [{ name: 'text', label: 'Message', type: 'textarea', rows: 4, max: 4000, required: true }], onSubmit: (v) => { const next = String(v.text || '').trim(); if (!next) return { text: 'Message cannot be empty.' }; m.text = next; m.editedAt = Date.now(); refresh(); toast('Message updated.', 'ok'); } });
       }
       else if (b.dataset.k === 'copy') { navigator.clipboard?.writeText(m.text).then(() => toast('Copied.', 'ok'), () => toast('Copy not available.', 'err')); }
       else cfg.onAction?.(b.dataset.k, m, { refresh });

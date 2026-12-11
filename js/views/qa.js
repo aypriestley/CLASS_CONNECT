@@ -149,7 +149,7 @@ registerForms({
     else d.answers.push({ id: uid('an'), qid: id, authorId: me().id, text, attachments: dr.atts, ts: Date.now(), status });
     const posted = m || d.answers[d.answers.length - 1];
     const tagged = new Set();
-    const re = /@([A-Za-z0-9_.]{2,20})/g; let t;
+    const re = /@([A-Za-z0-9]{2,20})/g; let t;
     while ((t = re.exec(text))) { const o = S.users.find((u) => u.communityId === me().communityId && u.status === 'active' && u.username.toLowerCase() === t[1].toLowerCase()); if (o && o.id !== me().id) tagged.add(o.id); }
     if (tagged.size) notify([...tagged], { type: 'mention', title: `${me().username} mentioned you`, body: `In an answer to "${x.title}"`, route: '/answers/' + id });
     if (!isLeader()) notify(S.users.filter((u) => u.communityId === me().communityId && u.role === 'leader' && u.status === 'active' && !tagged.has(u.id) && (u.founding || u.perms?.answers)).map((u) => u.id), { type: 'answer', title: 'New answer posted', body: `${me().username} answered "${x.title}"`, route: '/answers/' + id });

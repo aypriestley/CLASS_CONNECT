@@ -19,7 +19,7 @@ function mentions(m, list, c, route, audience = () => true) {
   const u = me(); const ids = new Map();
   const who = m.ghost ? 'Someone' : u.username;
   const body = m.type === 'voice' ? 'sent a voice note' : (m.text || '').slice(0, 90);
-  const re = /@([A-Za-z0-9_.]{2,20})/g; let x;
+  const re = /@([A-Za-z0-9]{2,20})/g; let x;
   while ((x = re.exec(m.text || ''))) {
     const t = S.users.find((v) => v.communityId === c.id && v.status === 'active' && v.username.toLowerCase() === x[1].toLowerCase());
     if (t && t.id !== u.id && audience(t)) ids.set(t.id, `${who} mentioned you`);
@@ -37,7 +37,7 @@ export const chat = {
     const c = communityOf();
     const head = `<div class="chat-head"><a class="icon-btn" href="#/chat" aria-label="All chats">${ic('back')}</a>${logoAvatar(40)}<div class="t"><b>${esc(communityName(c))}</b><small>${membersOf(c.id).length} members · General Chat</small></div>
       <button class="icon-btn" data-a="chat-info" aria-label="About this chat">${ic('info', 22)}</button></div>`;
-    const banner = `<div class="banner" style="margin:0;border-radius:0;font-size:12.5px;padding:8px 14px">${ic('lock', 16)}<span>Text and voice notes only. ${c.features.ghost && !isLeader() ? 'Ghost Mode lets you post anonymously.' : ''}</span></div>`;
+    const banner = `<div class="banner" style="margin:0;border-radius:0;font-size:12.5px;padding:8px 14px">${ic('lock', 16)}<span>Text and voice notes only. ${c.features.ghost ? 'Everyone can use Ghost Mode to post anonymously.' : ''}</span></div>`;
     return chatHTML({ head, banner });
   },
   mount(root) {
@@ -50,7 +50,7 @@ export const chat = {
       getMessages: () => d.chat,
       emptyTitle: 'No messages yet',
       emptyText: 'Be the first to say hello to your class.',
-      allowVoice: true, allowPdf: false, allowGhost: !leaderView && c.features.ghost,
+      allowVoice: true, allowPdf: false, allowGhost: !!c.features.ghost,
       fileVisibility: 'community',
       showFlags: can('moderation'),
       canPin: () => can('moderation'),
@@ -153,7 +153,7 @@ export const contactRep = {
     if (!rep) return;
     const thread = () => (d.dms[u.id] ||= []);
     markRead(u.id, 'student');
-    const mounted = mountChat(root, {
+    mountChat(root, {
       key: 'dm:' + u.id,
       getMessages: thread,
       emptyTitle: 'Start a private conversation',
@@ -173,7 +173,6 @@ export const contactRep = {
       },
       onAction: () => {},
     });
-    root._chatRefresh = mounted.refresh;
   },
 };
 
@@ -210,7 +209,7 @@ export const inboxThread = {
     const s = userById(id);
     if (!s) return;
     markRead(id, 'leader');
-    const mounted = mountChat(root, {
+    mountChat(root, {
       key: 'inbox:' + id,
       getMessages: () => (d.dms[id] ||= []),
       emptyTitle: 'No messages', emptyText: 'Nothing here yet.',
@@ -228,7 +227,6 @@ export const inboxThread = {
       },
       onAction: () => {},
     });
-    root._chatRefresh = mounted.refresh;
   },
 };
 
@@ -244,7 +242,7 @@ export const lounge = {
   mount(root) {
     const u = me();
     const d = cdata();
-    const mounted = mountChat(root, {
+    mountChat(root, {
       key: 'lounge:' + communityOf().id,
       getMessages: () => d.leaderChat,
       emptyTitle: 'Leaders discussion', emptyText: 'Coordinate decisions, plan announcements and share documents with the other leaders.',
@@ -258,7 +256,6 @@ export const lounge = {
       canPin: () => true, me: () => u.id,
       onSend: (p) => { const m = newMsg(p); d.leaderChat.push(m); mentions(m, d.leaderChat, communityOf(), '/leader/lounge', (t) => isLeader(t)); },
     });
-    root._chatRefresh = mounted.refresh;
   },
 };
 
@@ -323,7 +320,7 @@ export const groupChat = {
     if (!g || !canSee(g)) return;
     const u = me(); const c = communityOf();
     const aud = (t) => canSee(g, t);
-    const mounted = mountChat(root, {
+    mountChat(root, {
       key: 'group:' + id,
       getMessages: () => g.messages,
       emptyTitle: 'No messages yet', emptyText: `Say hello to ${g.name}.`,
@@ -347,7 +344,6 @@ export const groupChat = {
         refresh(); toast('Message deleted.', 'ok');
       },
     });
-    root._chatRefresh = mounted.refresh;
   },
 };
 

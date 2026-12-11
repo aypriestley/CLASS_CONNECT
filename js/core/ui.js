@@ -8,12 +8,19 @@ export const avatar = (name, size = 36) =>
   `<span class="avatar" style="width:${size}px;height:${size}px;background:${colorFor(name)};font-size:${Math.round(size * 0.38)}px">${esc(initials(name))}</span>`;
 
 /** Escapes text and highlights @username / @Anonymous 042 mentions. */
-export const richText = (t = '') => esc(t).replace(/@(Anonymous \d{3}|[A-Za-z0-9_.]{2,20})/g, '<span class="mention">@$1</span>');
+export const richText = (t = '') => esc(t).replace(/@(Anonymous \d{3}|[A-Za-z0-9]{2,20})/g, '<span class="mention">@$1</span>');
 
 export const badge = (text, kind = '') => `<span class="badge ${kind}">${esc(text)}</span>`;
 
 /** Consistent public name: approved leaders receive the diamond marker; students never do. */
-export const usernameHTML = (u) => `${(u?.isAdmin || (u?.role === 'leader' && u?.status === 'active')) ? '<span class="leader-diamond" title="Administrator / approved leader" aria-label="Administrator / approved leader">💎</span>' : ''}${esc(u?.username || 'Member')}`;
+export const isVip = (u) => !!(u?.isAdmin || u?.vipLifetime || Number(u?.vipUntil || 0) > Date.now());
+export const usernameHTML = (u) => {
+  const leader = (u?.isAdmin || (u?.role === 'leader' && u?.status === 'active')) ? '<span class="leader-diamond" title="Administrator / approved leader" aria-label="Administrator / approved leader">💎</span>' : '';
+  const name = esc(u?.username || 'Member');
+  if (!isVip(u)) return `${leader}${name}`;
+  const style = ['aurora','royal','ember','starlight'].includes(u.vipStyle) ? u.vipStyle : 'aurora';
+  return `${leader}<span class="vip-name ${style}"><span class="vip-spark" aria-hidden="true">✦</span>${name}<span class="vip-crown" aria-label="VIP member">♛</span><span class="vip-label">VIP</span></span>`;
+};
 
 export const empty = ({ icon = 'folder', title, text = '', action = '' }) =>
   `<div class="empty"><span class="empty-ic">${ic(icon, 28)}</span><h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ''}${action}</div>`;

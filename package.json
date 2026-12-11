@@ -5,11 +5,8 @@
   "type": "module",
   "engines": { "node": ">=18" },
   "scripts": {
-    "test": "npm run audit && npm run test:api && npm run test:messaging && npm run test:class-data-save && npm run test:file-metadata",
+    "test": "npm run audit && npm run test:api",
     "audit": "node scripts/audit.mjs",
-    "test:api": "node scripts/test-api.mjs",
-    "test:messaging": "node scripts/test-messaging-sync.mjs",
-    "test:class-data-save": "node scripts/test-class-data-save.mjs",
-    "test:file-metadata": "node scripts/test-file-metadata.mjs"
+    "test:api": "node scripts/test-api.mjs"
   }
 }

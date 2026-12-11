@@ -2,12 +2,12 @@
 import { ic } from '../core/icons.js';
 import { esc, ago } from '../core/util.js';
 import { go, rerender } from '../core/router.js';
-import { header, empty, openForm, openSheet, confirmDialog, toast, registerActions, badge, avatar, usernameHTML } from '../core/ui.js';
+import { header, empty, openForm, openSheet, confirmDialog, toast, registerActions, badge, avatar, usernameHTML, isVip } from '../core/ui.js';
 import { themePicker } from '../core/theme.js';
 import { installButton, isInstalled } from '../core/pwa.js';
-import { registerForms } from '../core/events.js';
+import { registerForms, registerChanges } from '../core/events.js';
 import { S, me, NOTIF_CATS, isLeader, positionOf, communityOf, communityName, logout } from '../core/store.js';
-import { signOutAccount, deleteAccount, updateRemoteUsername, updateRemotePrefs, joinCommunity } from '../core/auth.js';
+import { signOutAccount, deleteAccount, updateRemoteUsername, updateRemotePrefs, joinCommunity, updateVipStyle, startVipPayment } from '../core/auth.js';
 
 const ICONS = { assignment: ['clipboard', 'gr'], announcement: ['megaphone', 'or'], timetable: ['calendar', ''], resource: ['book', ''], question: ['help', ''], answer: ['reply', 'or'], dm: ['chat', ''], mention: ['at', 'or'], application: ['users', 'or'], info: ['info', ''] };
 const TABS = [['all', 'All'], ['assignments', 'Assignments'], ['announcements', 'Announcements'], ['academics', 'Academics'], ['messages', 'Messages'], ['updates', 'Updates']];
@@ -45,6 +45,13 @@ export const account = {
     <div class="card"><div class="kv"><span>Username</span><span>${usernameHTML(u)}</span></div><div class="kv"><span>School</span><span>${esc(u.school)}</span></div><div class="kv"><span>Department</span><span>${esc(u.dept)}</span></div><div class="kv"><span>Level</span><span>${u.level} Level</span></div><div class="kv"><span>Community</span><span>${esc(communityName(c))}</span></div>
       ${lead ? `<div class="kv"><span>Leadership position</span><span>${esc(positionOf(u))}</span></div><div class="kv"><span>Status</span><span>${u.founding ? 'Founding Leader' : 'Approved leader'}</span></div>` : ''}
       ${lead ? `<p class="muted" style="font-size:12.5px;margin-top:8px">Leaders are tied to the community they lead, so school, department and level can't be changed here.</p>` : `<div class="rowbtns"><button class="btn outline sm" data-a="acc-class">${ic('users', 16)} Change class</button></div>`}</div>
+    <div class="sec-h"><h2>CLASS CONNECT VIP</h2></div>
+    <div class="vip-card">
+      <div class="vip-card-top"><div><span class="vip-overline">PREMIUM MEMBERSHIP</span><h3>${isVip(u) ? (u.isAdmin || u.vipLifetime ? 'Your VIP is active for life' : 'Your VIP is active') : 'Make your presence special'}</h3><p>${isVip(u) ? (u.isAdmin || u.vipLifetime ? 'Lifetime VIP access · Founding administrator privilege' : `Active until ${new Date(u.vipUntil).toLocaleDateString()}`) : 'Stand out in chats with exclusive effects and extra messaging privileges.'}</p></div><span class="vip-emblem">♛</span></div>
+      <div class="vip-benefits"><span>✦ Exclusive animated username identity</span><span>✦ Edit your sent text messages</span><span>✦ Pin your own messages</span></div>
+      ${isVip(u) ? (u.isAdmin || u.vipLifetime ? `<div class="vip-active-note">Lifetime VIP access · no payment or renewal required</div>` : `<div class="vip-active-note">VIP membership active · you can extend it anytime</div><div class="vip-prices" style="margin-top:10px"><button class="btn orange" data-a="vip-buy" data-plan="monthly">Extend · ₦1,000</button><button class="btn outline" data-a="vip-buy" data-plan="yearly">Extend · ₦10,000</button></div>`) : `<div class="vip-prices"><button class="btn orange" data-a="vip-buy" data-plan="monthly">₦1,000 / month</button><button class="btn outline" data-a="vip-buy" data-plan="yearly">₦10,000 / year</button></div>`}
+      ${isVip(u) ? `<label class="field vip-style-field"><span>Choose your VIP look</span><select data-change="vip-style"><option value="aurora" ${u.vipStyle==='aurora'?'selected':''}>Aurora</option><option value="royal" ${u.vipStyle==='royal'?'selected':''}>Royal</option><option value="ember" ${u.vipStyle==='ember'?'selected':''}>Ember</option><option value="starlight" ${u.vipStyle==='starlight'?'selected':''}>Starlight</option></select></label>` : '<small class="vip-footnote">Payments are processed securely by Paystack. VIP activates after payment verification.</small>'}
+    </div>
     <div class="sec-h"><h2>Notification preferences</h2></div>
     <div class="card">${PREFS.map(([k, t, s]) => `<label class="switch-row"><span><b>${t}</b><small>${s}</small></span><input type="checkbox" class="switch" data-a="pref" data-k="${k}" ${u.prefs[k] !== false ? 'checked' : ''}></label>`).join('')}</div>
     <div class="sec-h"><h2>Appearance</h2></div><div class="card">${themePicker()}<p class="muted" style="font-size:12.5px;margin-top:8px">System follows your phone's light or dark setting.</p></div>
@@ -54,14 +61,17 @@ export const account = {
   },
 };
 
+registerChanges({ 'vip-style': async (el) => { try { await updateVipStyle(el.value); toast('VIP look updated.', 'ok'); } catch (e) { toast(e.message || 'Could not update VIP look.', 'err'); } } });
+
 registerActions({
+  'vip-buy': async (el) => { try { const url = await startVipPayment(el.dataset.plan); if (url) location.href = url; } catch (e) { toast(e.message || 'Could not start Paystack checkout.', 'err'); } },
   pref: async (el) => { if (S.sandbox) { me().prefs[el.dataset.k] = el.checked; return; } const previous = me().prefs[el.dataset.k]; me().prefs[el.dataset.k] = el.checked; try { await updateRemotePrefs(me().prefs); toast(`${el.checked ? 'Enabled' : 'Muted'} ${el.dataset.k} notifications.`, 'ok'); } catch (e) { me().prefs[el.dataset.k] = previous; el.checked = previous; toast(e.message || 'Could not save preference.', 'err'); } },
   logout: async () => { if (await confirmDialog({ title: 'Log out?', message: 'You can log back in with your username and password.', confirmLabel: 'Log out' })) { try { await signOutAccount(); logout(); go('/', { replace: true }); } catch (e) { toast(e.message || 'Could not log out.', 'err'); } } },
   'acc-name': () => openForm({
     title: 'Edit username', submitLabel: 'Save', values: { username: me().username },
     fields: [{ name: 'username', label: 'Username', required: true, max: 20 }],
     onSubmit: async (v) => {
-      if (!/^[A-Za-z0-9_.]{3,20}$/.test(v.username)) return { username: 'Use 3–20 letters, numbers, dots or underscores.' };
+      if (!/^[A-Za-z0-9]{3,20}$/.test(v.username)) return { username: 'Use 3–20 letters and numbers only.' };
       if (S.users.some((x) => x.id !== me().id && x.username.toLowerCase() === v.username.toLowerCase())) return { username: 'That username is already taken.' };
       try { await updateRemoteUsername(v.username); me().username = v.username; toast('Username updated.', 'ok'); rerender(); } catch (e) { return { username: e.message || 'Could not update username.' }; }
     },

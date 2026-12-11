@@ -75,7 +75,7 @@ export const cdata = (cid = me()?.communityId) => S.data[cid];
 export const isAdmin = (u = me()) => !!u && u.isAdmin === true;
 export const isLeader = (u = me()) => !!u && (u.isAdmin === true || (u.role === 'leader' && u.status === 'active'));
 export const isPending = (u = me()) => !!u && u.role === 'leader' && u.status === 'pending';
-export const can = (perm, u = me()) => isAdmin(u) || (isLeader(u) && (u.founding || !!u.perms?.[perm]));
+export const can = (perm, u = me()) => isAdmin(u) || (perm !== 'platform' && isLeader(u) && (u.founding || !!u.perms?.[perm]));
 export const isFounder = (u = me()) => isAdmin(u) || (isLeader(u) && u.founding);
 export const membersOf = (cid) => S.users.filter((u) => u.communityId === cid && u.status === 'active');
 export const communityName = (c) => `${c.dept} ${c.level}L`;
@@ -92,6 +92,9 @@ const live = () => S.communities.filter((c) => c.status === 'published');
 export const joinableSchools = () => S.schools.filter((s) => live().some((c) => c.schoolId === s.id)).sort((a, b) => a.name.localeCompare(b.name));
 export const joinableDepts = (schoolId) => S.departments.filter((d) => d.schoolId === schoolId && live().some((c) => c.deptId === d.id)).sort((a, b) => a.name.localeCompare(b.name));
 export const joinableLevels = (deptId) => live().filter((c) => c.deptId === deptId).map((c) => c.level).sort((a, b) => a - b);
+export const registeredSchools = () => S.schools.filter((s) => S.communities.some((c) => c.schoolId === s.id)).sort((a, b) => a.name.localeCompare(b.name));
+export const registeredDepts = (schoolId) => S.departments.filter((d) => d.schoolId === schoolId && S.communities.some((c) => c.deptId === d.id)).sort((a, b) => a.name.localeCompare(b.name));
+export const registeredLevels = (deptId) => S.communities.filter((c) => c.deptId === deptId).map((c) => c.level).sort((a, b) => a - b);
 export const levelsInDept = (deptId) => S.communities.filter((c) => c.deptId === deptId).sort((a, b) => a.level - b.level);
 
 /* ---------- notifications ---------- */
@@ -117,16 +120,6 @@ export const unreadCount = (id = S.session) => (S.notifs[id] || []).filter((n) =
 
 export function blankData() {
   return { chat: [], leaderChat: [], dms: {}, categories: [], resources: [], announcements: [], assignments: [], questions: [], groups: [], answers: [], timetable: [], info: [], reports: [], ghostLog: [] };
-}
-export function normalizeData(value) {
-  const data = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-  const defaults = blankData();
-  const normalized = { ...defaults, ...data };
-  for (const [key, fallback] of Object.entries(defaults)) {
-    if (Array.isArray(fallback)) normalized[key] = Array.isArray(data[key]) ? data[key] : fallback;
-    else if (!data[key] || typeof data[key] !== 'object' || Array.isArray(data[key])) normalized[key] = fallback;
-  }
-  return normalized;
 }
 export const defaultPrefs = () => ({ assignments: true, announcements: true, academics: true, messages: true, updates: true });
 
