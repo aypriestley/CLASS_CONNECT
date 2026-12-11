@@ -14,11 +14,13 @@ export const badge = (text, kind = '') => `<span class="badge ${kind}">${esc(tex
 
 /** Consistent public name: approved leaders receive the diamond marker; students never do. */
 export const isVip = (u) => !!(u?.isAdmin || u?.vipLifetime || Number(u?.vipUntil || 0) > Date.now());
+export const vipStyleOf = (u) => ['aurora','royal','ember','starlight'].includes(u?.vipStyle) ? u.vipStyle : 'aurora';
+export const vipUserClass = (u) => isVip(u) ? `vip-user-card vip-${vipStyleOf(u)}` : '';
 export const usernameHTML = (u) => {
   const leader = (u?.isAdmin || (u?.role === 'leader' && u?.status === 'active')) ? '<span class="leader-diamond" title="Administrator / approved leader" aria-label="Administrator / approved leader">💎</span>' : '';
   const name = esc(u?.username || 'Member');
   if (!isVip(u)) return `${leader}${name}`;
-  const style = ['aurora','royal','ember','starlight'].includes(u.vipStyle) ? u.vipStyle : 'aurora';
+  const style = vipStyleOf(u);
   return `${leader}<span class="vip-name ${style}"><span class="vip-spark" aria-hidden="true">✦</span>${name}<span class="vip-crown" aria-label="VIP member">♛</span><span class="vip-label">VIP</span></span>`;
 };
 

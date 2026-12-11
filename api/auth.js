@@ -109,6 +109,15 @@ async function handler(req,res) {
    await writeDb(db.accounts,db.sha);
    return send(res,200,{ok:true,user:publicUser(target),users:db.accounts.filter(a=>a.communityId===actor.communityId).map(publicUser)});
   }
+  if(action==='update-vip-style'){
+   const style=String(input.vipStyle||'');
+   if(!['aurora','royal','ember','starlight'].includes(style))return send(res,400,{error:'Choose a valid VIP look.'});
+   const user=db.accounts[index];
+   if(!(user.isAdmin||user.vipLifetime||Number(user.vipUntil||0)>Date.now()))return send(res,403,{error:'An active VIP membership is required to change your VIP look.'});
+   user.vipStyle=style;
+   await writeDb(db.accounts,db.sha);
+   return send(res,200,{user:publicUser(user)});
+  }
   if(action==='delete'){db.accounts.splice(index,1);await writeDb(db.accounts,db.sha);clearCookie(res);return send(res,200,{ok:true});}
   if(action==='update'){const username=String(input.username||'').trim();if(db.accounts[index].isAdmin)return send(res,403,{error:'The administrator username is reserved and cannot be changed.'});if(!/^[A-Za-z0-9]{3,20}$/.test(username))return send(res,400,{error:'Invalid username.'});if(username.toLowerCase()===ADMIN_USERNAME)return send(res,409,{error:'That username is reserved.'});if(db.accounts.some((a,i)=>i!==index&&a.username.toLowerCase()===username.toLowerCase()))return send(res,409,{error:'That username is already taken.'});db.accounts[index].username=username;await writeDb(db.accounts,db.sha);return send(res,200,{user:publicUser(db.accounts[index])});}
   return send(res,400,{error:'Unknown account action.'});

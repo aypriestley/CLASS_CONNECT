@@ -3,7 +3,7 @@
 import { ic } from './icons.js';
 import { esc, fmtTime, dayLabel, fmtDur, pickPdf, hash, uid } from './util.js';
 import { putBlob, cacheUrl, blobUrl } from './storage.js';
-import { avatar, pdfChip, registerAtts, openSheet, openForm, toast, skeleton, empty, pdfNote, richText, isVip } from './ui.js';
+import { avatar, pdfChip, registerAtts, openSheet, openForm, toast, skeleton, empty, pdfNote, richText, isVip, vipUserClass } from './ui.js';
 import { Recorder, toggleVoice, stopAllVoice } from './voice.js';
 import { S } from './store.js';
 
@@ -49,7 +49,7 @@ export function mountChat(root, cfg) {
   /* ---------- message list ---------- */
   const msgHTML = (m, all) => {
     const w = cfg.who(m);
-    const cls = ['msg', seen.size && !seen.has(m.id) ? 'pop' : '', m.pinned && !m.deleted ? 'pinned' : '', w.mine ? 'me' : '', w.ghost ? 'ghost' : '', m.deleted ? 'removed' : '', m.flagged && cfg.showFlags ? 'flagged' : ''].join(' ');
+    const cls = ['msg', seen.size && !seen.has(m.id) ? 'pop' : '', m.pinned && !m.deleted ? 'pinned' : '', w.mine ? 'me' : '', w.ghost ? 'ghost' : '', m.deleted ? 'removed' : '', m.flagged && cfg.showFlags ? 'flagged' : '', vipUserClass(w.user)].filter(Boolean).join(' ');
     const av = w.mine ? '' : w.ghost ? `<span class="avatar" style="width:30px;height:30px;background:#6b7194">${ic('ghost', 16)}</span>` : avatar(w.name, 30);
     if (m.deleted) {
       return `<div class="${cls}">${av}<div class="bubble"><span class="b-text">${esc(cfg.removedText ? cfg.removedText(m) : 'Message removed')}</span></div></div>`;

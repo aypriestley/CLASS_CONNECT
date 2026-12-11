@@ -2,7 +2,7 @@
 import { ic, logoAvatar } from '../core/icons.js';
 import { esc, ago } from '../core/util.js';
 import { me, communityOf, cdata, classRep, positionOf, unreadCount, communityName } from '../core/store.js';
-import { avatar, badge, empty, usernameHTML } from '../core/ui.js';
+import { avatar, badge, empty, usernameHTML, vipUserClass } from '../core/ui.js';
 import { installBanner } from '../core/pwa.js';
 import { studentUnread } from '../core/dmstate.js';
 
@@ -26,7 +26,7 @@ export const home = {
       ${tile('/timetable', 'calendar', 'Timetable', 'or')}${tile('/info', 'info', 'Class Info')}${tile('/announcements', 'megaphone', 'Announcements', 'or')}</div>
     ${installBanner() ? `<div style="margin-top:14px">${installBanner()}</div>` : ''}
     <div class="sec-h"><h2>Class representative</h2></div>
-    ${rep ? `<div class="rep-card">${avatar(rep.username, 52)}<div class="grow"><b>${usernameHTML(rep)}</b><br><small class="muted">${esc(positionOf(rep))}</small></div><a class="btn orange sm" href="#/contact-rep">${ic('chat', 16)} Message${dm ? ` (${dm})` : ''}</a></div>` : empty({ icon: 'crown', title: 'No class representative yet' })}
+    ${rep ? `<div class="rep-card ${vipUserClass(rep)}">${avatar(rep.username, 52)}<div class="grow"><b>${usernameHTML(rep)}</b><br><small class="muted">${esc(positionOf(rep))}</small></div><a class="btn orange sm" href="#/contact-rep">${ic('chat', 16)} Message${dm ? ` (${dm})` : ''}</a></div>` : empty({ icon: 'crown', title: 'No class representative yet' })}
     <div class="list">
       ${c.features.questions ? `<a class="li" href="#/questions"><span class="li-ic">${ic('help', 20)}</span><span class="li-t"><b>Questions</b><small>Academic questions from your leaders</small></span><span class="li-end">${ic('chevR', 18)}</span></a>` : ''}
       ${c.features.answers ? `<a class="li" href="#/answers"><span class="li-ic or">${ic('reply', 20)}</span><span class="li-t"><b>Answers</b><small>Submit and view answers</small></span><span class="li-end">${ic('chevR', 18)}</span></a>` : ''}

@@ -3,7 +3,7 @@ import { ic, logoAvatar } from '../core/icons.js';
 import { esc, uid, ago, fmtTime } from '../core/util.js';
 import { go, rerender } from '../core/router.js';
 import { chatHTML, mountChat } from '../core/chatui.js';
-import { avatar, badge, empty, confirmDialog, toast, openSheet, header, registerActions, usernameHTML } from '../core/ui.js';
+import { avatar, badge, empty, confirmDialog, toast, openSheet, header, registerActions, usernameHTML, vipUserClass } from '../core/ui.js';
 import { registerForms } from '../core/events.js';
 import { markRead, threadsFor, leaderUnread, studentUnread } from '../core/dmstate.js';
 import {
@@ -63,7 +63,7 @@ export const chat = {
           const reveal = can('ghost') && d.ghostLog.some((g) => g.mid === m.id && g.by === u.id);
           return { mine, ghost: true, name: mine ? 'You' : anonLabel(m.senderId, c.id), role: reveal ? `Identified: ${s?.username || 'unknown'}` : '' };
         }
-        return { mine: m.senderId === u.id, ghost: false, name: s?.username || 'Member', role: rolePart(s) };
+        return { mine: m.senderId === u.id, ghost: false, name: s?.username || 'Member', role: rolePart(s), user: s };
       },
       removedText: (m) => (m.removedBy ? 'Removed by a leader' : 'This message was deleted'),
       onSend: (p) => { const m = newMsg(p); d.chat.push(m); mentions(m, d.chat, c, '/chat/general'); },
@@ -106,7 +106,7 @@ export function identify(m, refresh) {
   s.el.querySelector('[data-reveal]').onclick = () => {
     if (!d.ghostLog.some((g) => g.mid === m.id && g.by === u.id)) d.ghostLog.push({ mid: m.id, by: u.id, ts: Date.now() });
     s.el.innerHTML = `<div class="sheet-h"><h3>Sender identified</h3><button class="icon-btn" data-sheet-close aria-label="Close">${ic('close')}</button></div>
-      <div class="rep-card">${avatar(sender?.username || '?', 52)}<div><b>${usernameHTML(sender)}</b><br><small class="muted">${esc(anonLabel(m.senderId, communityOf().id))} · ${sender ? (sender.role === 'leader' ? positionOf(sender) : 'Student') : ''}</small></div></div>
+      <div class="rep-card">${avatar(sender?.username || '?', 52)}<div><b>${esc(sender?.username || 'Member')}</b><br><small class="muted">${esc(anonLabel(m.senderId, communityOf().id))} · ${sender ? (sender.role === 'leader' ? positionOf(sender) : 'Student') : ''}</small></div></div>
       <p class="muted" style="font-size:13px">Visible to you only in this session. Ordinary students still see the anonymous label.</p>
       <div class="sheet-actions"><button class="btn primary" data-sheet-close>Done</button></div>`;
     refresh?.();
@@ -127,7 +127,7 @@ registerActions({
     const r = classRep();
     if (!r) return;
     openSheet(`<div class="sheet-h"><h3>Class representative</h3><button class="icon-btn" data-sheet-close aria-label="Close">${ic('close')}</button></div>
-    <div class="rep-card" style="box-shadow:none">${avatar(r.username, 60)}<div><b style="font-size:17px">${usernameHTML(r)}</b><br>${badge(positionOf(r), 'or')}</div></div>
+    <div class="rep-card ${vipUserClass(r)}" style="box-shadow:none">${avatar(r.username, 60)}<div><b style="font-size:17px">${usernameHTML(r)}</b><br>${badge(positionOf(r), 'or')}</div></div>
     <div class="kv"><span>Community</span><span>${esc(communityName(communityOf()))}</span></div><div class="kv"><span>Role</span><span>${r.founding ? 'Founding Leader' : 'Leader'}</span></div>
     <p class="muted" style="font-size:13px;margin-top:10px">Messages here are private between you and the leaders who handle the class inbox. Use it for receipts, academic documents and personal matters.</p>
     <div class="sheet-actions"><button class="btn primary" data-sheet-close>Close</button></div>`);
@@ -141,7 +141,7 @@ export const contactRep = {
     const rep = classRep();
     const u = me();
     if (!rep) return `<div class="screen">${header({ title: 'Contact Class Representative', back: '/home' })}${empty({ icon: 'crown', title: 'No class representative yet', text: 'This community does not have an active leader yet.' })}</div>`;
-    const head = `<div class="chat-head"><a class="icon-btn" href="#/home" aria-label="Back">${ic('back')}</a>${avatar(rep.username, 40)}<div class="t"><b>${usernameHTML(rep)}</b><small>${esc(positionOf(rep))} · <span data-presence>Checking status…</span></small><small data-typing class="typing-status" hidden></small></div>
+    const head = `<div class="chat-head ${vipUserClass(rep)}"><a class="icon-btn" href="#/home" aria-label="Back">${ic('back')}</a>${avatar(rep.username, 40)}<div class="t"><b>${usernameHTML(rep)}</b><small>${esc(positionOf(rep))} · <span data-presence>Checking status…</span></small><small data-typing class="typing-status" hidden></small></div>
       <button class="icon-btn" data-a="rep-profile" aria-label="Representative profile">${ic('user', 22)}</button></div>`;
     const banner = `<div class="banner" style="margin:0;border-radius:0;font-size:12.5px;padding:8px 14px">${ic('lock', 16)}<span>Private channel. Only you and your class leaders can read this. Send receipts and documents as <b>PDF</b>.</span></div>`;
     return chatHTML({ head, banner });
@@ -164,7 +164,7 @@ export const contactRep = {
       presenceTargetId: rep.id, presenceTargetName: rep.username,
       readAt: () => Number(cdata().dmRead?.[u.id]?.leader || 0),
       onPresencePoll: () => markRead(u.id, 'student'),
-      who: (m) => (m.senderId === u.id ? { mine: true, name: 'You' } : { mine: false, name: userById(m.senderId)?.username || rep.username, role: rolePart(userById(m.senderId)) }),
+      who: (m) => { const sender = userById(m.senderId) || (m.senderId === rep.id ? rep : null); return { mine: m.senderId === u.id, name: m.senderId === u.id ? 'You' : sender?.username || rep.username, role: rolePart(sender), user: sender }; },
       onSend: (p) => {
         thread().push(newMsg(p));
         markRead(u.id, 'student');
@@ -187,7 +187,7 @@ export const inbox = {
       ? `<div class="list" id="inbox">${ts.map((t) => {
         const s = userById(t.studentId);
         const un = leaderUnread(t.studentId);
-        return `<a class="li inbox-li" href="#/leader/inbox/${t.studentId}" data-q="${esc(s.username.toLowerCase())}">${avatar(s.username, 44)}<span class="li-t"><b>${usernameHTML(s)}${un ? ` <span class="badge or">${un} new</span>` : ''}</b><small>${esc(lastPreview(t.last))}</small></span><span class="li-end">${ago(t.last.ts)}</span></a>`;
+        return `<a class="li inbox-li ${vipUserClass(s)}" href="#/leader/inbox/${t.studentId}" data-q="${esc(s.username.toLowerCase())}">${avatar(s.username, 44)}<span class="li-t"><b>${usernameHTML(s)}${un ? ` <span class="badge or">${un} new</span>` : ''}</b><small>${esc(lastPreview(t.last))}</small></span><span class="li-end">${ago(t.last.ts)}</span></a>`;
       }).join('')}</div>`
       : empty({ icon: 'inbox', title: 'Inbox is empty', text: 'Private messages from students in your class will appear here.' });
     return `${header({ title: 'Direct message inbox', sub: 'Private messages from students' })}
@@ -200,7 +200,7 @@ export const inboxThread = {
   render({ id }) {
     const s = userById(id);
     if (!s) return `<div class="screen">${header({ title: 'Conversation', back: '/leader/inbox' })}${empty({ icon: 'inbox', title: 'Conversation not found' })}</div>`;
-    const head = `<div class="chat-head"><a class="icon-btn" href="#/leader/inbox" aria-label="Back to inbox">${ic('back')}</a>${avatar(s.username, 40)}<div class="t"><b>${usernameHTML(s)}</b><small>Student · ${s.level} Level · <span data-presence>Checking status…</span></small><small data-typing class="typing-status" hidden></small></div></div>`;
+    const head = `<div class="chat-head ${vipUserClass(s)}"><a class="icon-btn" href="#/leader/inbox" aria-label="Back to inbox">${ic('back')}</a>${avatar(s.username, 40)}<div class="t"><b>${usernameHTML(s)}</b><small>Student · ${s.level} Level · <span data-presence>Checking status…</span></small><small data-typing class="typing-status" hidden></small></div></div>`;
     return chatHTML({ head, banner: '' });
   },
   mount(root, { id }) {
@@ -219,7 +219,7 @@ export const inboxThread = {
       presenceTargetId: s.id, presenceTargetName: s.username,
       readAt: () => Number(cdata().dmRead?.[id]?.student || 0),
       onPresencePoll: () => markRead(id, 'leader'),
-      who: (m) => (m.senderId === id ? { mine: false, name: s.username } : { mine: m.senderId === u.id, name: userById(m.senderId)?.username || 'Leader', role: rolePart(userById(m.senderId)) }),
+      who: (m) => { const sender = userById(m.senderId) || (m.senderId === id ? s : null); return { mine: m.senderId === u.id, name: sender?.username || (m.senderId === id ? s.username : 'Leader'), role: rolePart(sender), user: sender }; },
       onSend: (p) => {
         (d.dms[id] ||= []).push(newMsg(p));
         markRead(id, 'leader');
@@ -249,7 +249,7 @@ export const lounge = {
       allowVoice: true, allowPdf: true, allowGhost: false,
       fileVisibility: 'leaders',
       placeholder: 'Message leaders…',
-      who: (m) => { const s = userById(m.senderId); return { mine: m.senderId === u.id, name: s?.username || 'Leader', role: rolePart(s) }; },
+      who: (m) => { const s = userById(m.senderId); return { mine: m.senderId === u.id, name: s?.username || 'Leader', role: rolePart(s), user: s }; },
       removedText: () => 'This message was deleted',
       menu: (m) => (m.senderId === u.id || can('moderation') ? [{ k: 'delete', label: m.senderId === u.id ? 'Delete my message' : 'Delete as moderator', icon: 'trash', danger: true }] : []),
       onAction: async (k, m, { refresh }) => { if (k === 'delete' && (await confirmDialog({ title: 'Delete message?', message: 'It will be replaced by a note for all leaders.', confirmLabel: 'Delete', danger: true }))) { m.deleted = true; refresh(); } },
@@ -328,7 +328,7 @@ export const groupChat = {
       fileVisibility: 'group', fileGroupId: id,
       showFlags: false,
       canPin: () => can('moderation') || can('groups'), me: () => u.id,
-      who: (m) => { const s = userById(m.senderId); return { mine: m.senderId === u.id, name: s?.username || 'Member', role: rolePart(s) }; },
+      who: (m) => { const s = userById(m.senderId); return { mine: m.senderId === u.id, name: s?.username || 'Member', role: rolePart(s), user: s }; },
       removedText: (m) => (m.removedBy ? 'Removed by a leader' : 'This message was deleted'),
       onSend: (p) => { const m = newMsg(p); g.messages.push(m); mentions(m, g.messages, c, '/chat/g/' + id, aud); },
       menu: (m) => {
@@ -356,7 +356,7 @@ function grpForm(g) {
     <div class="field"><label>Description (optional)</label><input name="desc" maxlength="90" value="${esc(g?.desc || '')}" placeholder="What is this group for?"></div>
     <label class="switch-row"><span><b>Everyone in the community</b><small>Every member can see and post</small></span><input type="checkbox" class="switch" name="all" ${all ? 'checked' : ''}></label>
     <div data-pick ${all ? 'hidden' : ''} style="margin-top:10px"><label style="font-weight:700;font-size:13px;display:block;margin-bottom:6px">Choose members <small class="muted">(leaders can always see every group)</small></label>
-      <div class="check-list">${people.map((x) => `<label><input type="checkbox" name="m" value="${x.id}" ${Array.isArray(g?.members) && g.members.includes(x.id) ? 'checked' : ''}>${usernameHTML(x)}<small class="muted" style="margin-left:auto">${x.role === 'leader' ? esc(positionOf(x)) : 'Student'}</small></label>`).join('')}</div></div>
+      <div class="check-list">${people.map((x) => `<label class="${vipUserClass(x)}"><input type="checkbox" name="m" value="${x.id}" ${Array.isArray(g?.members) && g.members.includes(x.id) ? 'checked' : ''}>${usernameHTML(x)}<small class="muted" style="margin-left:auto">${x.role === 'leader' ? esc(positionOf(x)) : 'Student'}</small></label>`).join('')}</div></div>
     <div class="form-err" hidden></div>
     <div class="sheet-actions">${g ? `<button type="button" class="btn danger-o" data-del>Delete</button>` : ''}<button type="button" class="btn ghost" data-sheet-close>Cancel</button><button class="btn primary">${g ? 'Save' : 'Create group'}</button></div></form>`, { wide: true });
   const f = s.el.querySelector('form');

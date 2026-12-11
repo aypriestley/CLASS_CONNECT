@@ -2,7 +2,7 @@
 import { ic } from '../core/icons.js';
 import { esc, ago } from '../core/util.js';
 import { go, rerender } from '../core/router.js';
-import { header, empty, openForm, openSheet, confirmDialog, toast, registerActions, badge, avatar, usernameHTML, isVip } from '../core/ui.js';
+import { header, empty, openForm, openSheet, confirmDialog, toast, registerActions, badge, avatar, usernameHTML, isVip, vipStyleOf, vipUserClass } from '../core/ui.js';
 import { themePicker } from '../core/theme.js';
 import { installButton, isInstalled } from '../core/pwa.js';
 import { registerForms, registerChanges } from '../core/events.js';
@@ -41,16 +41,16 @@ export const account = {
   render() {
     const u = me(), c = communityOf(u), lead = isLeader(u);
     return `${header({ title: 'Account' })}
-    <div class="rep-card">${avatar(u.username, 56)}<div class="grow"><b style="font-size:17px" class="wrap-any">${usernameHTML(u)}</b><br><small class="muted leader-position">${lead ? esc(positionOf(u)) : 'Student'}</small><br>${u.founding ? badge('Founding Leader', 'dark') : ''}</div><button class="btn outline sm" data-a="acc-name">${ic('edit', 14)} Edit</button></div>
-    <div class="card"><div class="kv"><span>Username</span><span>${usernameHTML(u)}</span></div><div class="kv"><span>School</span><span>${esc(u.school)}</span></div><div class="kv"><span>Department</span><span>${esc(u.dept)}</span></div><div class="kv"><span>Level</span><span>${u.level} Level</span></div><div class="kv"><span>Community</span><span>${esc(communityName(c))}</span></div>
+    <div class="rep-card ${vipUserClass(u)}">${avatar(u.username, 56)}<div class="grow"><b style="font-size:17px" class="wrap-any">${usernameHTML(u)}</b><br><small class="muted leader-position">${lead ? esc(positionOf(u)) : 'Student'}</small><br>${u.founding ? badge('Founding Leader', 'dark') : ''}</div><button class="btn outline sm" data-a="acc-name">${ic('edit', 14)} Edit</button></div>
+    <div class="card ${vipUserClass(u)}"><div class="kv"><span>Username</span><span>${usernameHTML(u)}</span></div><div class="kv"><span>School</span><span>${esc(u.school)}</span></div><div class="kv"><span>Department</span><span>${esc(u.dept)}</span></div><div class="kv"><span>Level</span><span>${u.level} Level</span></div><div class="kv"><span>Community</span><span>${esc(communityName(c))}</span></div>
       ${lead ? `<div class="kv"><span>Leadership position</span><span>${esc(positionOf(u))}</span></div><div class="kv"><span>Status</span><span>${u.founding ? 'Founding Leader' : 'Approved leader'}</span></div>` : ''}
       ${lead ? `<p class="muted" style="font-size:12.5px;margin-top:8px">Leaders are tied to the community they lead, so school, department and level can't be changed here.</p>` : `<div class="rowbtns"><button class="btn outline sm" data-a="acc-class">${ic('users', 16)} Change class</button></div>`}</div>
     <div class="sec-h"><h2>CLASS CONNECT VIP</h2></div>
-    <div class="vip-card">
+    <div class="vip-card ${isVip(u) ? `vip-active vip-${vipStyleOf(u)}` : 'vip-upsell'}">
       <div class="vip-card-top"><div><span class="vip-overline">PREMIUM MEMBERSHIP</span><h3>${isVip(u) ? (u.isAdmin || u.vipLifetime ? 'Your VIP is active for life' : 'Your VIP is active') : 'Make your presence special'}</h3><p>${isVip(u) ? (u.isAdmin || u.vipLifetime ? 'Lifetime VIP access · Founding administrator privilege' : `Active until ${new Date(u.vipUntil).toLocaleDateString()}`) : 'Stand out in chats with exclusive effects and extra messaging privileges.'}</p></div><span class="vip-emblem">♛</span></div>
-      <div class="vip-benefits"><span>✦ Exclusive animated username identity</span><span>✦ Edit your sent text messages</span><span>✦ Pin your own messages</span></div>
+      <div class="vip-benefits"><span>✦ Premium styling across your app, profile and navigation</span><span>✦ Your full message and member cards carry your chosen VIP look</span><span>✦ Edit your sent text messages and pin your own messages</span></div>
       ${isVip(u) ? (u.isAdmin || u.vipLifetime ? `<div class="vip-active-note">Lifetime VIP access · no payment or renewal required</div>` : `<div class="vip-active-note">VIP membership active · you can extend it anytime</div><div class="vip-prices" style="margin-top:10px"><button class="btn orange" data-a="vip-buy" data-plan="monthly">Extend · ₦1,000</button><button class="btn outline" data-a="vip-buy" data-plan="yearly">Extend · ₦10,000</button></div>`) : `<div class="vip-prices"><button class="btn orange" data-a="vip-buy" data-plan="monthly">₦1,000 / month</button><button class="btn outline" data-a="vip-buy" data-plan="yearly">₦10,000 / year</button></div>`}
-      ${isVip(u) ? `<label class="field vip-style-field"><span>Choose your VIP look</span><select data-change="vip-style"><option value="aurora" ${u.vipStyle==='aurora'?'selected':''}>Aurora</option><option value="royal" ${u.vipStyle==='royal'?'selected':''}>Royal</option><option value="ember" ${u.vipStyle==='ember'?'selected':''}>Ember</option><option value="starlight" ${u.vipStyle==='starlight'?'selected':''}>Starlight</option></select></label>` : '<small class="vip-footnote">Payments are processed securely by Paystack. VIP activates after payment verification.</small>'}
+      ${isVip(u) ? `<label class="field vip-style-field"><span>Choose your VIP look · updates your whole app</span><select data-change="vip-style" aria-label="Choose your VIP colour theme"><option value="aurora" ${vipStyleOf(u)==='aurora'?'selected':''}>Aurora · sea-glass</option><option value="royal" ${vipStyleOf(u)==='royal'?'selected':''}>Royal · amethyst and gold</option><option value="ember" ${vipStyleOf(u)==='ember'?'selected':''}>Ember · sunset copper</option><option value="starlight" ${vipStyleOf(u)==='starlight'?'selected':''}>Starlight · celestial blue</option></select><small class="vip-style-status">Your selected look is saved to your account and follows you across devices.</small></label>` : '<small class="vip-footnote">Payments are processed securely by Paystack. VIP activates after payment verification.</small>'}
     </div>
     <div class="sec-h"><h2>Notification preferences</h2></div>
     <div class="card">${PREFS.map(([k, t, s]) => `<label class="switch-row"><span><b>${t}</b><small>${s}</small></span><input type="checkbox" class="switch" data-a="pref" data-k="${k}" ${u.prefs[k] !== false ? 'checked' : ''}></label>`).join('')}</div>
@@ -61,7 +61,13 @@ export const account = {
   },
 };
 
-registerChanges({ 'vip-style': async (el) => { try { await updateVipStyle(el.value); toast('VIP look updated.', 'ok'); } catch (e) { toast(e.message || 'Could not update VIP look.', 'err'); } } });
+registerChanges({ 'vip-style': async (el) => {
+  const savedStyle = vipStyleOf(me());
+  el.disabled = true;
+  try { await updateVipStyle(el.value); toast('Your VIP look is saved and applied across the app.', 'ok'); rerender(); }
+  catch (e) { el.value = savedStyle; toast(e.message || 'Could not update VIP look.', 'err'); }
+  finally { if (el.isConnected) el.disabled = false; }
+} });
 
 registerActions({
   'vip-buy': async (el) => { try { const url = await startVipPayment(el.dataset.plan); if (url) location.href = url; } catch (e) { toast(e.message || 'Could not start Paystack checkout.', 'err'); } },
@@ -88,7 +94,7 @@ registerActions({
   },
   'profile-menu': () => {
     const u = me();
-    const s = openSheet(`<div class="sheet-h"><div class="row">${avatar(u.username, 44)}<div><b>${usernameHTML(u)}</b><br><small class="muted">${isLeader(u) ? esc(positionOf(u)) : 'Student'} · ${esc(communityName(communityOf(u)))}</small></div></div><button class="icon-btn" data-sheet-close aria-label="Close">${ic('close')}</button></div>
+    const s = openSheet(`<div class="sheet-h"><div class="row ${vipUserClass(u)}">${avatar(u.username, 44)}<div><b>${usernameHTML(u)}</b><br><small class="muted">${isLeader(u) ? esc(positionOf(u)) : 'Student'} · ${esc(communityName(communityOf(u)))}</small></div></div><button class="icon-btn" data-sheet-close aria-label="Close">${ic('close')}</button></div>
       <h4 style="margin:6px 0 8px">Theme</h4>${themePicker()}
       <div class="menu-list" style="margin-top:12px"><a class="menu-link" href="#/account" data-sheet-close>${ic('user', 20)}Account settings</a>${isInstalled() ? '' : `<button data-pwa data-a="pwa-install">${ic('download', 20)}Install app</button>`}<button class="danger" data-a="logout">${ic('logout', 20)}Log out</button></div>`);
     s.el.addEventListener('click', (e) => { if (e.target.closest('[data-a="pwa-install"],[data-a="logout"]')) s.close(); });

@@ -46,7 +46,7 @@ export async function loadState() {
     try { await pullRemote(user, { force: true }); return; }
     catch (error) {
       console.warn('Shared GitHub data could not be loaded:', error.message);
-      import('./ui.js').then((ui) => ui.toast('Could not load the latest class data from GitHub. Check your connection.', 'err'));
+      import('./ui.js').then((ui) => ui.toast(`Could not load the latest class data: ${error.message || 'The server could not reach GitHub.'}`, 'err'));
     }
   }
   try {

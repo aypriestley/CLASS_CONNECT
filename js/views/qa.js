@@ -2,7 +2,7 @@
 import { ic } from '../core/icons.js';
 import { esc, ago, fmtDate, uid, pickPdf } from '../core/util.js';
 import { go, rerender } from '../core/router.js';
-import { richText, header, empty, openForm, openSheet, confirmDialog, toast, registerActions, registerAtts, pdfChip, avatar, pdfNote, badge, usernameHTML } from '../core/ui.js';
+import { richText, header, empty, openForm, openSheet, confirmDialog, toast, registerActions, registerAtts, pdfChip, avatar, pdfNote, badge, usernameHTML, vipUserClass } from '../core/ui.js';
 import { registerForms } from '../core/events.js';
 import { S, cdata, communityOf, can, me, isLeader, notify, notifyCommunity, userById } from '../core/store.js';
 
@@ -24,7 +24,7 @@ export const questions = {
     return `${header({ title: 'Questions', sub: 'Published by your leaders', back: '/academics' })}
     <div class="banner">${ic('help', 20)}<span>Questions are <b>published by leaders</b>. To respond to one, open it and choose <b>Answer</b>.</span></div>
     <div class="tabs">${['All', 'Open', 'Closed'].map((t) => `<button class="tab ${qTab === t ? 'on' : ''}" data-a="q-tab" data-t="${t}">${t}</button>`).join('')}</div>
-    ${l.length ? `<div class="list">${l.map((x) => { registerAtts(x.attachments); return `<a class="li" href="#/questions/${x.id}" style="align-items:flex-start"><span class="li-ic">${ic('help', 20)}</span><span class="li-t"><b>${esc(x.title)}</b><small>${esc(x.course)} · Published ${fmtDate(x.ts)}</small><span style="display:flex;gap:6px;margin-top:6px">${badge(x.status, stKind(x.status))}${x.attachments.length ? badge('PDF', 'gy') : ''}</span></span><span class="li-end">View ${ic('chevR', 16)}</span></a>`; }).join('')}</div>` : empty({ icon: 'help', title: all.length ? 'No ' + qTab.toLowerCase() + ' questions' : 'No questions yet', text: ed ? 'Publish a question for your class.' : 'Questions published by your leaders will appear here.' })}
+    ${l.length ? `<div class="list">${l.map((x) => { registerAtts(x.attachments); return `<a class="li ${vipUserClass(userById(x.by))}" href="#/questions/${x.id}" style="align-items:flex-start"><span class="li-ic">${ic('help', 20)}</span><span class="li-t"><b>${esc(x.title)}</b><small>${esc(x.course)} · Published ${fmtDate(x.ts)}</small><span style="display:flex;gap:6px;margin-top:6px">${badge(x.status, stKind(x.status))}${x.attachments.length ? badge('PDF', 'gy') : ''}</span></span><span class="li-end">View ${ic('chevR', 16)}</span></a>`; }).join('')}</div>` : empty({ icon: 'help', title: all.length ? 'No ' + qTab.toLowerCase() + ' questions' : 'No questions yet', text: ed ? 'Publish a question for your class.' : 'Questions published by your leaders will appear here.' })}
     ${ed ? `<div class="fab"><button class="btn orange" data-a="q-new">${ic('plus', 18)} New question</button></div>` : ''}`;
   },
 };
@@ -36,8 +36,8 @@ export const question = {
     registerAtts(x.attachments);
     const n = answersOf(id).length;
     return `${header({ title: 'Question', back: '/questions' })}
-    <div class="card"><div style="display:flex;gap:6px;margin-bottom:8px">${badge(x.status, stKind(x.status))}${badge(x.course, 'dark')}</div><h2 style="font-size:19px" class="wrap-any">${esc(x.title)}</h2>
-    <p class="muted" style="font-size:13px;margin:4px 0 12px">Published ${fmtDate(x.ts)} by ${esc(userById(x.by)?.username || 'Leader')}</p><p class="q-body">${esc(x.body)}</p>
+    <div class="card ${vipUserClass(userById(x.by))}"><div style="display:flex;gap:6px;margin-bottom:8px">${badge(x.status, stKind(x.status))}${badge(x.course, 'dark')}</div><h2 style="font-size:19px" class="wrap-any">${esc(x.title)}</h2>
+    <p class="muted" style="font-size:13px;margin:4px 0 12px">Published ${fmtDate(x.ts)} by ${usernameHTML(userById(x.by))}</p><p class="q-body">${esc(x.body)}</p>
     ${x.attachments.length ? `<div class="hr"></div><h3 style="margin-bottom:8px">Attached documents</h3><div class="stack">${x.attachments.map((a) => pdfChip(a)).join('')}</div>` : ''}</div>
     ${c.features.answers ? `<div class="rowbtns"><a class="btn orange" href="#/answers/${id}">${ic('reply', 18)} ${isLeader() ? `Manage answers (${n})` : x.status === 'Open' ? 'Answer this question' : 'View answers'}</a></div>` : ''}
     ${ed ? `<div class="hr"></div><div class="rowbtns"><button class="btn outline sm" data-a="q-edit" data-id="${id}">${ic('edit', 16)} Edit</button><button class="btn outline sm" data-a="q-status" data-id="${id}">${x.status === 'Open' ? 'Close question' : 'Reopen question'}</button><button class="btn danger-o sm" data-a="q-del" data-id="${id}">${ic('trash', 16)} Remove</button></div>` : ''}`;
@@ -107,7 +107,7 @@ export const answers = {
 const subCard = (a, mod, showTag = true) => {
   const u = userById(a.authorId); registerAtts(a.attachments);
   const it = item(a.qid);
-  return `<div class="ans-card"><div class="row">${avatar(u?.username || '?', 32)}<div class="grow"><b>${usernameHTML(u)}</b> ${u?.role === 'leader' ? badge('Leader', 'or') : ''}<br><small class="muted">${ago(a.ts)}</small></div>${badge(a.status, stKind(a.status))}</div>
+  return `<div class="ans-card ${vipUserClass(u)}"><div class="row">${avatar(u?.username || '?', 32)}<div class="grow"><b>${usernameHTML(u)}</b> ${u?.role === 'leader' ? badge('Leader', 'or') : ''}<br><small class="muted">${ago(a.ts)}</small></div>${badge(a.status, stKind(a.status))}</div>
   ${showTag && it ? `<div style="margin:8px 0 2px">${tag(it)}</div>` : ''}
   ${a.text ? `<p>${richText(a.text)}</p>` : ''}${a.note ? `<div class="banner rd" style="margin:6px 0">${ic('alert', 18)}<span><b>Leader note:</b> ${esc(a.note)}</span></div>` : ''}${a.attachments.map((x) => pdfChip(x)).join('')}
   ${mod ? `<div class="rowbtns"><button class="btn ok sm" data-a="ans-approve" data-id="${a.id}" ${a.status === 'Approved' ? 'disabled' : ''}>${ic('check', 14)} Approve</button><button class="btn outline sm" data-a="ans-revise" data-id="${a.id}">Request revision</button><button class="btn danger-o sm" data-a="ans-del" data-id="${a.id}">${ic('trash', 14)} Remove</button></div>` : ''}</div>`;
@@ -120,11 +120,11 @@ export const answerPage = {
     if (!x) return `${header({ title: 'Answer', back: '/answers' })}${empty({ icon: 'reply', title: 'Not found', text: 'The question or assignment may have been removed.' })}`;
     registerAtts(x.attachments);
     const lead = isLeader(), all = answersOf(id), m = mine(id), mod = can('answers');
-    const qCard = `<div class="card"><div style="display:flex;gap:6px;margin-bottom:8px">${badge(kindName(x), 'dark')}${badge(x.status, stKind(x.status))}${badge(x.course, 'gy')}</div><h2 class="wrap-any" style="font-size:18px">${esc(x.title)}</h2>${x.due ? `<p class="muted" style="font-size:13px;margin-top:2px">${x.status === 'Open' ? 'Due' : 'Closed'} ${fmtDate(x.due)}</p>` : ''}<p class="q-body" style="margin-top:8px">${esc(x.body)}</p>${x.attachments.length ? `<div class="stack" style="margin-top:10px">${x.attachments.map((a) => pdfChip(a)).join('')}</div>` : ''}<a class="link-btn" href="#${x.href}" style="display:inline-block;margin-top:8px">Open ${kindName(x).toLowerCase()} page →</a></div>`;
+    const qCard = `<div class="card ${vipUserClass(userById(x.by))}"><div style="display:flex;gap:6px;margin-bottom:8px">${badge(kindName(x), 'dark')}${badge(x.status, stKind(x.status))}${badge(x.course, 'gy')}</div><h2 class="wrap-any" style="font-size:18px">${esc(x.title)}</h2>${x.due ? `<p class="muted" style="font-size:13px;margin-top:2px">${x.status === 'Open' ? 'Due' : 'Closed'} ${fmtDate(x.due)}</p>` : ''}<p class="q-body" style="margin-top:8px">${esc(x.body)}</p>${x.attachments.length ? `<div class="stack" style="margin-top:10px">${x.attachments.map((a) => pdfChip(a)).join('')}</div>` : ''}<a class="link-btn" href="#${x.href}" style="display:inline-block;margin-top:8px">Open ${kindName(x).toLowerCase()} page →</a></div>`;
     const dr = (drafts[id] ||= { text: m?.text || '', atts: [...(m?.attachments || [])], editing: false });
     const canSubmit = x.status === 'Open';
     const showForm = canSubmit && (!m || dr.editing) && m?.status !== 'Approved';
-    const mineHTML = m && !showForm ? `<div class="card"><div class="row" style="margin-bottom:6px"><b class="grow">Posted ${ago(m.ts)}</b>${badge(m.status, stKind(m.status))}</div><div style="margin-bottom:8px">${tag(x)}</div>${m.text ? `<p class="q-body">${richText(m.text)}</p>` : ''}${m.note ? `<div class="banner rd" style="margin:8px 0 0">${ic('alert', 18)}<span><b>Revision requested:</b> ${esc(m.note)}</span></div>` : ''}${m.attachments.map((a) => `<div style="margin-top:8px">${pdfChip(a)}</div>`).join('')}${canSubmit && m.status !== 'Approved' ? `<div class="rowbtns"><button class="btn outline sm" data-a="ans-edit" data-id="${id}">${ic('edit', 16)} Edit answer</button></div>` : ''}</div>` :
+    const mineHTML = m && !showForm ? `<div class="card ${vipUserClass(me())}"><div class="row" style="margin-bottom:6px"><b class="grow">Posted ${ago(m.ts)}</b>${badge(m.status, stKind(m.status))}</div><div style="margin-bottom:8px">${tag(x)}</div>${m.text ? `<p class="q-body">${richText(m.text)}</p>` : ''}${m.note ? `<div class="banner rd" style="margin:8px 0 0">${ic('alert', 18)}<span><b>Revision requested:</b> ${esc(m.note)}</span></div>` : ''}${m.attachments.map((a) => `<div style="margin-top:8px">${pdfChip(a)}</div>`).join('')}${canSubmit && m.status !== 'Approved' ? `<div class="rowbtns"><button class="btn outline sm" data-a="ans-edit" data-id="${id}">${ic('edit', 16)} Edit answer</button></div>` : ''}</div>` :
       !canSubmit && !m ? `<div class="banner wn">${ic('lock', 18)}<span>This ${kindName(x).toLowerCase()} is closed. New answers can't be posted.</span></div>` :
       `<form data-form="answer-submit" data-id="${id}" class="card" novalidate><div style="margin-bottom:8px">${tag(x)}</div><div class="field" data-field="text" style="margin-bottom:10px"><label for="f_text">Your answer</label><textarea id="f_text" name="text" rows="6" maxlength="3000" placeholder="Type your answer…">${esc(dr.text)}</textarea><small class="err" hidden></small></div>
       <div class="pdf-field">${dr.atts.map((a) => pdfChip(a, { removable: true })).join('')}</div><button type="button" class="btn outline sm" data-a="ans-attach" data-id="${id}">${ic('clip', 16)} Attach PDF</button>${pdfNote}

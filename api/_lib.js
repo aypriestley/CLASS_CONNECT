@@ -18,8 +18,21 @@ export async function writeGithubJson(path,data,sha,message='CLASS CONNECT data 
 export async function githubUpload({path,contentBase64,message}){if(!ready())throw new Error('Private GitHub storage is not configured on Vercel.');const url=ghUrl(path),old=await fetch(`${url}?ref=${encodeURIComponent(env('GITHUB_BRANCH','main'))}`,{headers:ghHeaders()});let sha;if(old.ok)sha=(await old.json()).sha;else if(old.status!==404)throw new Error(`GitHub could not check the file (${old.status}).`);const r=await fetch(url,{method:'PUT',headers:{...ghHeaders(),'content-type':'application/json'},body:JSON.stringify({message,content:contentBase64,branch:env('GITHUB_BRANCH','main'),...(sha?{sha}:{})})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.message||`GitHub upload failed (${r.status}).`);return{sha:d.content?.sha||'',path}}
 export async function githubDownload(path){const r=await fetch(`${ghUrl(path)}?ref=${encodeURIComponent(env('GITHUB_BRANCH','main'))}`,{headers:ghHeaders('application/vnd.github.raw+json')});if(!r.ok)throw new Error(`GitHub download failed (${r.status}).`);return Buffer.from(await r.arrayBuffer())}
 function tokenFrom(req){return String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('cc_session='))?.slice(11)||''}
-export async function verifyUser(req){try{const raw=tokenFrom(req),[p,s]=raw.split('.'),secret=env('AUTH_SECRET');if(!p||!s||secret.length<32)return null;const want=createHmac('sha256',secret).update(p).digest(),got=Buffer.from(s,'base64url');if(got.length!==want.length||!timingSafeEqual(got,want))return null;const token=JSON.parse(Buffer.from(p,'base64url').toString());if(token.exp<Date.now())return null;const {data:accounts}=await readGithubJson('class-connect-data/accounts.json');return accounts.find(a=>a.id===token.id)||null}catch{return null}}
-export async function getProfile(id){const {data}=await readGithubJson('class-connect-data/accounts.json');return data.find(a=>a.id===id)||null}
+const accountRows=data=>Array.isArray(data)?data:Array.isArray(data?.accounts)?data.accounts:[];
+export async function verifyUser(req){
+ const raw=tokenFrom(req),[p,s]=raw.split('.'),secret=env('AUTH_SECRET');
+ if(!p||!s||secret.length<32)return null;
+ let token;
+ try{
+  const want=createHmac('sha256',secret).update(p).digest(),got=Buffer.from(s,'base64url');
+  if(got.length!==want.length||!timingSafeEqual(got,want))return null;
+  token=JSON.parse(Buffer.from(p,'base64url').toString());
+  if(!token?.id||!Number.isFinite(Number(token.exp))||Number(token.exp)<=Date.now())return null;
+ }catch{return null}
+ const {data}=await readGithubJson('class-connect-data/accounts.json');
+ return accountRows(data).find(a=>a.id===token.id)||null;
+}
+export async function getProfile(id){const {data}=await readGithubJson('class-connect-data/accounts.json');return accountRows(data).find(a=>a.id===id)||null}
 export async function assertUploadAllowed(user,details){if(!user||!user.communityId)throw new Error('Your account must belong to a class community before uploading.');const v=details.visibility||'community';if(!['community','leaders','dm','group'].includes(v))throw new Error('Invalid file visibility.');if(v==='leaders'&&user.role!=='leader')throw new Error('Only leaders can upload to the leaders channel.');return{...user,community_id:user.communityId}}
 export async function saveFileMetadata(row){const path='class-connect-data/files.json',db=await readGithubJson(path);const rows=Array.isArray(db.data)?db.data:[];const i=rows.findIndex(x=>x.key===row.key);if(i>=0)rows[i]=row;else rows.push(row);await writeGithubJson(path,rows,db.sha)}
 export async function canReadFile(user,key){const f=await getFileMetadata(key);return !!f&&f.community_id===user.communityId}

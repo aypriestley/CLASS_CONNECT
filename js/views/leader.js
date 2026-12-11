@@ -2,7 +2,7 @@
 import { ic } from '../core/icons.js';
 import { esc, ago, fmtDate, uid } from '../core/util.js';
 import { go, rerender } from '../core/router.js';
-import { header, empty, searchBox, openForm, openSheet, confirmDialog, toast, registerActions, badge, avatar, usernameHTML } from '../core/ui.js';
+import { header, empty, searchBox, openForm, openSheet, confirmDialog, toast, registerActions, badge, avatar, usernameHTML, vipUserClass } from '../core/ui.js';
 import { S, PERMS, levelsInDept, me, communityOf, cdata, can, isFounder, positionOf, membersOf, userById, communityName, notify, isAdmin } from '../core/store.js';
 import { dmUnreadForLeader } from '../core/dmstate.js';
 import { reviewLeaderApplication } from '../core/auth.js';
@@ -12,7 +12,7 @@ import { themeToggle } from '../core/theme.js';
 const pendingList = () => S.users.filter((u) => u.communityId === me().communityId && u.role === 'leader' && u.status === 'pending');
 const leaders = () => S.users.filter((u) => u.communityId === me().communityId && u.role === 'leader' && u.status === 'active');
 
-const appRow = (u, act) => `<div class="li" style="flex-wrap:wrap">${avatar(u.username, 44)}<span class="li-t"><b>${usernameHTML(u)}</b><small>${esc(positionOf(u))} · ${u.level} Level</small><small>Applied ${ago(u.appliedAt || Date.now())}</small></span>
+const appRow = (u, act) => `<div class="li ${vipUserClass(u)}" style="flex-wrap:wrap">${avatar(u.username, 44)}<span class="li-t"><b>${usernameHTML(u)}</b><small>${esc(positionOf(u))} · ${u.level} Level</small><small>Applied ${ago(u.appliedAt || Date.now())}</small></span>
   ${act ? `<span class="row"><button class="btn ok sm" data-a="app-ok" data-id="${u.id}">Approve</button><button class="btn danger-o sm" data-a="app-no" data-id="${u.id}">Reject</button></span>` : ''}</div>`;
 
 export const dashboard = {
@@ -34,7 +34,7 @@ export const dashboard = {
       ${pend.length ? `<div class="list">${pend.slice(0, 3).map((p) => appRow(p, can('applications'))).join('')}</div>${can('applications') ? '' : `<p class="muted" style="font-size:12.5px;margin-top:6px">You can see applications but can't decide on them.</p>`}` : empty({ icon: 'users', title: 'No pending applications', text: 'Other leaders who apply to this community will appear here.' })}
       <div class="sec-h"><h2>Manage</h2></div>
       <div class="tiles" style="margin-top:0;grid-template-columns:repeat(3,1fr)">${tiles.map(([h, i, t, p]) => { const ok = !p || can(p); return ok ? `<a class="tile" href="#${h}">${ic(i, 26)}<span>${t}</span></a>` : `<button class="tile locked" data-a="locked">${ic('lock', 26)}<span>${t}</span></button>`; }).join('')}</div>
-    </div><div><div class="sec-h"><h2>Leadership Team</h2><a href="#/leader/team">Manage →</a></div><div class="list">${leaders().map((l) => `<div class="li">${avatar(l.username, 40)}<span class="li-t"><b>${usernameHTML(l)}</b><small>${esc(positionOf(l))}</small></span>${l.founding ? badge('Founding', 'dark') : ''}</div>`).join('')}</div></div></div>`;
+      </div><div><div class="sec-h"><h2>Leadership Team</h2><a href="#/leader/team">Manage →</a></div><div class="list">${leaders().map((l) => `<div class="li ${vipUserClass(l)}">${avatar(l.username, 40)}<span class="li-t"><b>${usernameHTML(l)}</b><small>${esc(positionOf(l))}</small></span>${l.founding ? badge('Founding', 'dark') : ''}</div>`).join('')}</div></div></div>`;
   },
 };
 
@@ -45,7 +45,7 @@ export const applications = {
     const rej = S.users.filter((u) => u.communityId === me().communityId && u.role === 'leader' && u.status === 'rejected');
     return `${header({ title: 'Leader applications', sub: 'Pending leaders have no admin access until approved', back: '/leader' })}
     ${pend.length ? `<div class="list">${pend.map((p) => appRow(p, true)).join('')}</div>` : empty({ icon: 'users', title: 'No pending applications', text: 'When another leader applies to this community, you will review them here.' })}
-    ${rej.length ? `<div class="sec-h"><h2>Rejected</h2></div><div class="list">${rej.map((p) => `<div class="li">${avatar(p.username, 40)}<span class="li-t"><b>${usernameHTML(p)}</b><small>${esc(positionOf(p))}</small></span>${badge('Rejected', 'rd')}</div>`).join('')}</div>` : ''}`;
+    ${rej.length ? `<div class="sec-h"><h2>Rejected</h2></div><div class="list">${rej.map((p) => `<div class="li ${vipUserClass(p)}">${avatar(p.username, 40)}<span class="li-t"><b>${usernameHTML(p)}</b><small>${esc(positionOf(p))}</small></span>${badge('Rejected', 'rd')}</div>`).join('')}</div>` : ''}`;
   },
 };
 
@@ -55,7 +55,7 @@ export const team = {
     const ls = leaders();
     return `${header({ title: 'Leadership team', sub: f ? 'Assign what each leader can do' : 'Approved leaders', back: '/leader' })}
     ${f ? '' : `<div class="banner">${ic('lock', 20)}<span>Only the Founding Leader can change permissions.</span></div>`}
-    <div class="list">${ls.map((l) => { const n = l.founding ? PERMS.length : PERMS.filter((p) => l.perms?.[p.k]).length; return `<div class="li">${avatar(l.username, 44)}<span class="li-t"><b>${usernameHTML(l)} ${l.founding ? badge('Founding Leader', 'dark') : ''}</b><small>${esc(positionOf(l))} · ${l.founding ? 'All permissions' : n + ' of ' + PERMS.length + ' permissions'}</small></span>${f && !l.founding ? `<button class="btn outline sm" data-a="perm-edit" data-id="${l.id}">${ic('key', 14)} Permissions</button><button class="icon-btn sm danger" data-a="lead-remove" data-id="${l.id}" aria-label="Remove ${esc(l.username)}">${ic('trash', 16)}</button>` : ''}</div>`; }).join('')}</div>`;
+    <div class="list">${ls.map((l) => { const n = l.founding ? PERMS.length : PERMS.filter((p) => l.perms?.[p.k]).length; return `<div class="li ${vipUserClass(l)}">${avatar(l.username, 44)}<span class="li-t"><b>${usernameHTML(l)} ${l.founding ? badge('Founding Leader', 'dark') : ''}</b><small>${esc(positionOf(l))} · ${l.founding ? 'All permissions' : n + ' of ' + PERMS.length + ' permissions'}</small></span>${f && !l.founding ? `<button class="btn outline sm" data-a="perm-edit" data-id="${l.id}">${ic('key', 14)} Permissions</button><button class="icon-btn sm danger" data-a="lead-remove" data-id="${l.id}" aria-label="Remove ${esc(l.username)}">${ic('trash', 16)}</button>` : ''}</div>`; }).join('')}</div>`;
   },
 };
 
@@ -95,7 +95,7 @@ export const platformAdmin = {
           <div class="sec-h"><h2>Platform-wide recent activity</h2></div>
           ${activity.length ? `<div class="list">${activity.map(a=>`<div class="li"><span class="li-ic">${ic(a.type.toLowerCase().includes('message')||a.type.toLowerCase().includes('chat')?'chat':'activity',18)}</span><span class="li-t"><b>${esc(a.type)} · ${esc(a.by)}</b><small>${esc(a.community)}</small><small>${esc(a.text)}</small></span><small class="muted">${a.ts?ago(a.ts):''}</small></div>`).join('')}</div>` : '<p class="muted">No activity has been recorded yet.</p>'}
           <div class="sec-h"><h2>Grant free VIP access</h2></div><form class="card stack" data-admin-vip-form><p class="muted" style="margin:0">Enter an exact username and choose how long their free VIP access should last. Lifetime access never expires.</p><label class="field"><span>Student username</span><input name="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9]{3,20}" autocomplete="off" placeholder="e.g. Student123"></label><label class="field"><span>VIP duration</span><select name="duration"><option value="30">30 days</option><option value="7">7 days</option><option value="90">90 days</option><option value="180">180 days</option><option value="365">1 year</option><option value="lifetime">Lifetime</option></select></label><button class="btn orange" type="submit">Grant free VIP</button></form>
-          <div class="sec-h"><h2>All registered accounts</h2></div><div class="card"><div class="list">${accounts.map(a=>`<div class="li"><span class="li-t"><b>${usernameHTML(a)}</b><small>${esc(a.role)} · ${esc(a.school||'')} · ${esc(a.dept||'')} ${a.level||''}L · ${esc(a.status||'')}</small></span>${a.status==='pending'&&a.role==='leader'?`<span class="row"><button class="btn ok sm" data-admin-leader-decision="approve" data-id="${esc(a.id)}">Approve</button><button class="btn danger-o sm" data-admin-leader-decision="reject" data-id="${esc(a.id)}">Reject</button></span>`:a.isAdmin?badge('Platform admin','dark'):(a.vipLifetime||a.vipUntil>Date.now())?badge(a.vipLifetime?'Lifetime VIP':'VIP','or'):''}</div>`).join('')}</div></div>`;
+          <div class="sec-h"><h2>All registered accounts</h2></div><div class="card"><div class="list">${accounts.map(a=>`<div class="li ${vipUserClass(a)}"><span class="li-t"><b>${usernameHTML(a)}</b><small>${esc(a.role)} · ${esc(a.school||'')} · ${esc(a.dept||'')} ${a.level||''}L · ${esc(a.status||'')}</small></span>${a.status==='pending'&&a.role==='leader'?`<span class="row"><button class="btn ok sm" data-admin-leader-decision="approve" data-id="${esc(a.id)}">Approve</button><button class="btn danger-o sm" data-admin-leader-decision="reject" data-id="${esc(a.id)}">Reject</button></span>`:a.isAdmin?badge('Platform admin','dark'):(a.vipLifetime||a.vipUntil>Date.now())?badge(a.vipLifetime?'Lifetime VIP':'VIP','or'):''}</div>`).join('')}</div></div>`;
       } catch (error) { host.innerHTML = `<div class="banner wn">${ic('alert',18)}<span>${esc(error.message || 'Could not load platform activity.')}</span></div>`; }
     };
     void load();
@@ -188,7 +188,7 @@ export const members = {
   render() {
     const l = membersOf(me().communityId).sort((a, b) => a.username.localeCompare(b.username));
     return `${header({ title: 'Members', sub: `${l.length} active`, back: '/leader' })}${searchBox('Search members…', '#mem')}
-    <div id="mem"><div class="list">${l.map((u) => `<div class="member" data-q="${esc(u.username.toLowerCase())}">${avatar(u.username, 40)}<span class="grow"><b>${usernameHTML(u)}</b><br><small class="muted">${u.role === 'leader' ? esc(positionOf(u)) : 'Student'} · ${u.level} Level</small></span>${badge('Active', 'ok')}${u.role === 'student' && u.id !== me().id ? `<button class="btn outline sm" data-a="mem-remove" data-id="${u.id}">Remove</button>` : ''}</div>`).join('')}</div><p class="no-results muted" style="text-align:center;margin-top:16px" hidden>No members match.</p></div>`;
+    <div id="mem"><div class="list">${l.map((u) => `<div class="member ${vipUserClass(u)}" data-q="${esc(u.username.toLowerCase())}">${avatar(u.username, 40)}<span class="grow"><b>${usernameHTML(u)}</b><br><small class="muted">${u.role === 'leader' ? esc(positionOf(u)) : 'Student'} · ${u.level} Level</small></span>${badge('Active', 'ok')}${u.role === 'student' && u.id !== me().id ? `<button class="btn outline sm" data-a="mem-remove" data-id="${u.id}">Remove</button>` : ''}</div>`).join('')}</div><p class="no-results muted" style="text-align:center;margin-top:16px" hidden>No members match.</p></div>`;
   },
 };
 registerActions({

@@ -2,7 +2,7 @@
 import { ic } from '../core/icons.js';
 import { esc, ago, fmtDate, uid, pickPdf } from '../core/util.js';
 import { rerender } from '../core/router.js';
-import { richText, header, empty, openForm, openSheet, confirmDialog, toast, registerActions, pdfChip, registerAtts, avatar, pdfNote, badge, usernameHTML } from '../core/ui.js';
+import { richText, header, empty, openForm, openSheet, confirmDialog, toast, registerActions, pdfChip, registerAtts, avatar, pdfNote, badge, usernameHTML, vipUserClass } from '../core/ui.js';
 import { S, cdata, communityOf, can, me, notifyCommunity, notify, userById, positionOf } from '../core/store.js';
 
 const asg = (id) => cdata().assignments.find((a) => a.id === id);
@@ -14,7 +14,7 @@ export const assignments = {
     const list = [...d.assignments].sort((a, b) => a.due - b.due);
     const W = ed ? 168 : 96;
     const card = (a) => { registerAtts(a.attachments); return `<div class="swipe" data-id="${a.id}"><div class="swipe-actions" style="width:${W}px"><button class="v" data-a="as-replies" data-id="${a.id}">${ic('eye', 22)}View Replies</button>${ed ? `<button class="m" data-a="as-manage" data-id="${a.id}" style="background:var(--orange)">${ic('sliders', 22)}Manage</button>` : ''}</div>
-      <div class="swipe-card" data-w="${W}"><div class="as-top"><span class="li-ic">${ic('file', 20)}</span><div class="grow"><b class="wrap-any">${esc(a.title)}</b><br><small class="muted">${esc(a.course)}</small><p style="font-size:13.5px;margin-top:4px" class="wrap-any">${esc(a.body)}</p></div></div>
+      <div class="swipe-card ${vipUserClass(userById(a.by))}" data-w="${W}"><div class="as-top"><span class="li-ic">${ic('file', 20)}</span><div class="grow"><b class="wrap-any">${esc(a.title)}</b><br><small class="muted">${esc(a.course)}</small><p style="font-size:13.5px;margin-top:4px" class="wrap-any">${esc(a.body)}</p></div></div>
       ${a.attachments.length ? `<div class="stack" style="margin-top:10px">${a.attachments.map((x) => pdfChip(x)).join('')}</div>` : ''}
       <div class="as-meta"><span class="due ${late(a) ? 'late' : ''}">${late(a) ? 'Closed' : 'Due'}: ${fmtDate(a.due)}</span><button class="link-btn" data-a="as-toggle" aria-label="Show actions" style="margin-left:auto;display:flex;align-items:center;gap:5px">${ic('chat', 15)} ${a.replies.length} ${a.replies.length === 1 ? 'reply' : 'replies'}</button></div>
       <div class="rowbtns" style="margin-top:10px"><a class="btn ${late(a) ? 'outline' : 'orange'} sm" href="#/answers/${a.id}">${ic('reply', 16)} ${late(a) ? 'View answers' : 'Post answer'}</a></div></div></div>`; };
@@ -89,7 +89,7 @@ function repliesSheet(id) {
   let atts = [];
   const mod = can('assignments');
   const html = () => `<div class="sheet-h"><div><h3>Replies</h3><small class="muted">${esc(a.title)}</small></div><button class="icon-btn" data-sheet-close aria-label="Close">${ic('close')}</button></div>
-    <div data-list>${a.replies.length ? a.replies.map((r) => { const u = userById(r.authorId); registerAtts(r.attachments || []); return `<div class="reply">${avatar(u?.username || '?', 34)}<div class="grow"><b>${usernameHTML(u)}</b> ${u?.role === 'leader' ? badge(positionOf(u), 'or') : ''} <small>${ago(r.ts)}</small><p>${richText(r.text)}</p>${r.authorId !== me().id ? `<button type="button" class="link-btn" data-tagu="${esc(u?.username || '')}">Reply</button>` : ''}${(r.attachments || []).map((x) => pdfChip(x)).join('')}</div>${mod ? `<button class="icon-btn sm danger" data-rm="${r.id}" aria-label="Remove reply">${ic('trash', 16)}</button>` : ''}</div>`; }).join('') : empty({ icon: 'chat', title: 'No replies yet', text: 'Be the first to reply.' })}</div>
+    <div data-list>${a.replies.length ? a.replies.map((r) => { const u = userById(r.authorId); registerAtts(r.attachments || []); return `<div class="reply ${vipUserClass(u)}">${avatar(u?.username || '?', 34)}<div class="grow"><b>${usernameHTML(u)}</b> ${u?.role === 'leader' ? badge(positionOf(u), 'or') : ''} <small>${ago(r.ts)}</small><p>${richText(r.text)}</p>${r.authorId !== me().id ? `<button type="button" class="link-btn" data-tagu="${esc(u?.username || '')}">Reply</button>` : ''}${(r.attachments || []).map((x) => pdfChip(x)).join('')}</div>${mod ? `<button class="icon-btn sm danger" data-rm="${r.id}" aria-label="Remove reply">${ic('trash', 16)}</button>` : ''}</div>`; }).join('') : empty({ icon: 'chat', title: 'No replies yet', text: 'Be the first to reply.' })}</div>
     <form data-f class="card flat" style="margin-top:10px" novalidate><textarea name="t" rows="2" maxlength="800" placeholder="Write a reply…"></textarea>
       <div data-atts class="stack" style="margin-top:8px">${atts.map((x) => pdfChip(x, { removable: true })).join('')}</div><small class="err" data-err hidden></small>
       <div class="row" style="margin-top:8px"><button type="button" class="btn outline sm" data-attach>${ic('clip', 16)} Attach PDF</button><span class="grow"></span><button class="btn primary sm">${ic('send', 16)} Reply</button></div>${pdfNote}</form>`;
