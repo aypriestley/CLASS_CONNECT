@@ -6,7 +6,7 @@ const safeAccount = (a) => { const { passwordHash, salt, vipPaymentRefs, ...v } 
 const activityItems = (data, accounts, community) => {
   const users = new Map(accounts.map((a) => [a.id, a.username]));
   const out = [];
-  const add = (items, type) => (Array.isArray(items) ? items : []).forEach((x) => out.push({ type, id: x.id || '', ts: Number(x.ts || x.createdAt || x.updatedAt || 0), by: users.get(x.senderId || x.authorId || x.createdBy || x.by) || 'Unknown', text: String(x.text || x.title || x.name || x.question || (x.type === 'voice' ? 'Voice note' : type)).slice(0, 220), community: `${community.school} · ${community.dept} ${community.level}L` }));
+  const add = (items, type) => (Array.isArray(items) ? items : []).forEach((x) => out.push({ type, id: x.id || '', ts: Number(x.ts || x.createdAt || x.updatedAt || 0), by: users.get(x.senderId || x.authorId || x.createdBy || x.by) || 'Unknown', text: String(x.text || x.title || x.name || x.question || (x.type === 'voice' ? 'Voice note' : type)).slice(0, 4000), community: `${community.school} · ${community.dept} ${community.level}L` }));
   add(data.chat, 'General chat'); add(data.leaderChat, 'Leader chat'); add(data.announcements, 'Announcement'); add(data.assignments, 'Assignment'); add(data.questions, 'Question'); add(data.answers, 'Answer'); add(data.resources, 'Resource'); add(data.reports, 'Message report'); add(data.ghostLog, 'Ghost-mode identification');
   Object.values(data.dms || {}).forEach((thread) => add(Array.isArray(thread) ? thread : thread?.messages, 'Private message'));
   (data.groups || []).forEach((g) => add(g.messages, `Group: ${g.name || 'Group'}`));
@@ -78,6 +78,18 @@ export default async function handler(req, res) {
       target.vipStyle = ['aurora', 'royal', 'ember', 'starlight'].includes(target.vipStyle) ? target.vipStyle : 'aurora';
       await writeGithubJson(accountPath, { version: 1, accounts }, accountDb.sha, `Founding administrator granted VIP to ${target.username}`);
       return send(res, 200, { ok: true, username: target.username, vipLifetime: !!target.vipLifetime, vipUntil: Number(target.vipUntil || 0) });
+    }
+    if (input.action === 'remove-account') {
+      const id = String(input.userId || '');
+      if (!id || id.length > 128) return send(res, 400, { error: 'A valid account is required.' });
+      const accountDb = await readGithubJson(accountPath);
+      const accounts = Array.isArray(accountDb.data?.accounts) ? accountDb.data.accounts : [];
+      const target = accounts.find(a => a.id === id);
+      if (!target) return send(res, 404, { error: 'That account was not found.' });
+      if (target.isAdmin || String(target.username || '').toLowerCase() === 'aypriestley') return send(res, 403, { error: 'The founding administrator account is protected.' });
+      const remaining = accounts.filter(a => a.id !== id);
+      await writeGithubJson(accountPath, { version: 1, accounts: remaining }, accountDb.sha, `Platform administrator removed account ${String(target.username || id).slice(0, 40)}`);
+      return send(res, 200, { ok: true, username: target.username });
     }
     if (input.action === 'remove-community') {
       const cid = String(input.communityId || '');

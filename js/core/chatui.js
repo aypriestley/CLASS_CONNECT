@@ -3,7 +3,7 @@
 import { ic } from './icons.js';
 import { esc, fmtTime, dayLabel, fmtDur, pickPdf, hash, uid } from './util.js';
 import { putBlob, cacheUrl, blobUrl } from './storage.js';
-import { avatar, pdfChip, registerAtts, openSheet, openForm, toast, skeleton, empty, pdfNote, richText, isVip, vipUserClass } from './ui.js';
+import { avatar, pdfChip, registerAtts, openSheet, openForm, toast, skeleton, empty, pdfNote, richText, isVip, vipUserClass, usernameHTML } from './ui.js';
 import { Recorder, toggleVoice, stopAllVoice } from './voice.js';
 import { S } from './store.js';
 
@@ -60,7 +60,11 @@ export function mountChat(root, cfg) {
     const content = m.type === 'voice' ? vnHTML(m) : m.type === 'pdf' ? pdfChip(m.file) : `<div class="b-text">${richText(m.text)}</div>`;
     const readAt = typeof cfg.readAt === 'function' ? Number(cfg.readAt() || 0) : 0;
     const receipt = w.mine && readAt > Number(m.ts || 0) ? '<span class="read-receipt" aria-label="Seen">Seen</span>' : '';
-    const name = w.mine && !w.ghost ? '' : `<div class="b-name">${!w.mine && w.role ? '<span class="leader-diamond" title="Approved leader" aria-label="Approved leader">💎</span>' : ''}${esc(w.mine ? 'You' : w.name)}${w.ghost ? `<span class="ghost-tag">${ic('ghost', 11)} ${w.mine ? 'Ghost' : 'Anonymous'}</span>` : ''}${w.role ? `<span class="role">${esc(w.role)}</span>` : ''}</div>`;
+    const senderUser = w.user || (m.senderId ? S.users.find((u) => u.id === m.senderId) : null) || { username: w.name || 'Member' };
+    const displayName = w.ghost
+      ? `<span>${esc(w.mine ? 'You' : w.name || 'Anonymous')}</span>`
+      : usernameHTML({ ...senderUser, username: senderUser.username || w.name || 'Member' });
+    const name = `<div class="b-name">${displayName}${w.ghost ? `<span class="ghost-tag">${ic('ghost', 11)} ${w.mine ? 'Ghost' : 'Anonymous'}</span>` : ''}${w.role ? `<span class="role">${esc(w.role)}</span>` : ''}</div>`;
     return `<div class="${cls}">${av}<div class="bubble" role="button" tabindex="0" data-c="bubble" data-id="${m.id}">${name}${quote}${content}<div class="b-time">${m.pinned ? `<span class="pin-tag">${ic('pin', 11)} Pinned</span>` : ''}${m.flagged && cfg.showFlags ? `<span class="badge or">${ic('flag', 11)} Reported</span>` : ''}${fmtTime(m.ts)}${m.editedAt ? '<span class="edited-tag">edited</span>' : ''}${receipt}</div></div></div>`;
   };
   const listHTML = () => {

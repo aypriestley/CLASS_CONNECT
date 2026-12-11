@@ -693,3 +693,21 @@ body{overscroll-behavior-y:none;transition:background-color .3s,color .3s}
 .vip-style-status{display:block;color:var(--muted);font-size:11.5px;margin-top:6px}
 @media(max-width:420px){.vip-benefits{font-size:12.5px}.vip-card{padding:14px}.msg.vip-user-card{max-width:92%}}
 @media(prefers-reduced-motion:reduce){.vip-user-card,.vip-card.vip-active{transition:none}}
+
+
+/* VIP full-interface treatment: the premium identity extends to every surface. */
+.vip-app .screen{position:relative;background-image:radial-gradient(ellipse at 92% 0,var(--vip-wash),transparent 42%),radial-gradient(ellipse at 0 48%,color-mix(in srgb,var(--vip-wash) 55%,transparent),transparent 38%);background-attachment:local}
+.vip-app .screen .card,.vip-app .screen .list,.vip-app .screen .stat,.vip-app .screen .tile,.vip-app .screen .cat,.vip-app .screen .rep-card,.vip-app .screen .member,.vip-app .screen .notif,.vip-app .screen .ans-card,.vip-app .screen .reply,.vip-app .screen .resource-card,.vip-app .screen .assignment-card,.vip-app .screen .q-card,.vip-app .screen .feedback-card{border-color:var(--vip-border);background-color:var(--surface);background-image:linear-gradient(125deg,var(--vip-card-fill),transparent 72%);box-shadow:0 5px 20px var(--vip-glow),0 1px 3px rgba(15,23,42,.035)}
+.vip-app .screen .card{border-radius:16px}
+.vip-app .screen .sec-h h2{letter-spacing:.015em}
+.vip-app .screen .btn:not(.danger):not(.danger-o):not(.ok){border-color:color-mix(in srgb,var(--vip-accent) 28%,var(--line))}
+.vip-app .screen .btn.orange,.vip-app .screen .btn.primary{background:var(--vip-hero);border-color:transparent;color:#fff;box-shadow:0 5px 16px var(--vip-glow)}
+.vip-app .screen input:not([type=checkbox]):not([type=radio]),.vip-app .screen textarea,.vip-app .screen select{border-color:var(--vip-border);background-color:var(--surface);box-shadow:inset 0 1px 2px rgba(15,23,42,.025)}
+.vip-app .screen input:focus,.vip-app .screen textarea:focus,.vip-app .screen select:focus{border-color:var(--vip-accent-strong);box-shadow:0 0 0 3px var(--vip-wash)}
+.vip-app .screen .tabs{border-color:var(--vip-border)}
+.vip-app .screen .tab.on{color:var(--vip-accent);border-color:var(--vip-accent)}
+.vip-app .screen .banner:not(.rd):not(.wn){border-color:var(--vip-border);background:var(--vip-wash)}
+.vip-app .screen .feedback-card{padding:16px}
+.admin-privacy-notice{margin:0 0 14px;border-radius:14px;align-items:flex-start}
+.admin-message-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
+@media(prefers-reduced-motion:reduce){.vip-app .screen *{scroll-behavior:auto}}
