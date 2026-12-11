@@ -18,7 +18,7 @@ globalThis.fetch = async (input, options = {}) => {
   const method = options.method || 'GET';
   calls.push({ path: url.pathname, method });
   if (url.pathname.endsWith('/contents/class-connect-data/accounts.json') && method === 'GET') {
-    return Response.json({ content: encode([user]), sha: 'accounts-sha' });
+    return Response.json({ content: encode({ version: 1, accounts: [user] }), sha: 'accounts-sha' });
   }
   if (url.pathname.endsWith('/contents/class-connect-data/communities/abcdef12-3456.json') && method === 'GET') {
     return Response.json({ content: encode({ version: 1, communityId: 'abcdef12-3456', community: { id: 'abcdef12-3456' }, data: { chat: [] }, notifications: {} }), sha: 'old-class-sha' });
