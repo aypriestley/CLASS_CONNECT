@@ -1,17 +1,11 @@
-import { env, send, guard, readJson, verifyUser, readGithubJson, writeGithubJson } from './_lib.js';
+import { env, send, guard, readJson, verifyUser } from './_lib.js';
+import { VIP_PLANS, activateVerifiedVipTransaction, publicVipAccount, verifyPaystackReference } from './_vip.js';
 
-const plans = {
-  monthly: { amount: 100000, days: 30, label: 'CLASS CONNECT VIP - Monthly' },
-  yearly: { amount: 1000000, days: 365, label: 'CLASS CONNECT VIP - Yearly' },
-};
+const plans = VIP_PLANS;
 const paystack = async (path, options = {}) => fetch(`https://api.paystack.co${path}`, {
   ...options,
   headers: { authorization: `Bearer ${env('PAYSTACK_SECRET_KEY')}`, 'content-type': 'application/json', ...(options.headers || {}) },
 });
-const readAccounts = async () => {
-  const db = await readGithubJson('class-connect-data/accounts.json');
-  return { accounts: Array.isArray(db.data?.accounts) ? db.data.accounts : [], sha: db.sha };
-};
 
 export default async function handler(req, res) {
   if (!guard(req, res, { max: 12 })) return;
@@ -43,27 +37,14 @@ export default async function handler(req, res) {
     if (action === 'verify') {
       const reference = String(input.reference || '').trim();
       if (!reference || reference.length > 120) return send(res, 400, { error: 'A valid Paystack reference is required.' });
-      const response = await paystack(`/transaction/verify/${encodeURIComponent(reference)}`);
-      const result = await response.json().catch(() => ({}));
-      const tx = result.data;
-      if (!response.ok || !result.status || tx?.status !== 'success') return send(res, 402, { error: 'Paystack has not confirmed a successful payment.' });
+      let tx;
+      try { tx = await verifyPaystackReference(reference); }
+      catch (error) { return send(res, 402, { error: error.message || 'Paystack has not confirmed a successful payment.' }); }
       if (String(tx.metadata?.user_id || '') !== user.id) return send(res, 403, { error: 'This payment does not belong to your account.' });
       const plan = plans[String(tx.metadata?.plan || '')];
       if (!plan || Number(tx.amount) !== plan.amount || String(tx.currency).toUpperCase() !== 'NGN') return send(res, 400, { error: 'The payment amount or plan does not match.' });
-      const db = await readAccounts();
-      const account = db.accounts.find((a) => a.id === user.id);
-      if (!account) return send(res, 404, { error: 'Your account could not be found.' });
-      account.vipPaymentRefs = Array.isArray(account.vipPaymentRefs) ? account.vipPaymentRefs : [];
-      if (!account.vipPaymentRefs.includes(reference)) {
-        const start = Math.max(Date.now(), Number(account.vipUntil || 0));
-        account.vipUntil = start + plan.days * 86400000;
-        account.vipPlan = tx.metadata.plan;
-        account.vipPaymentRefs.push(reference);
-        account.vipStyle = ['aurora', 'royal', 'ember', 'starlight'].includes(account.vipStyle) ? account.vipStyle : 'aurora';
-        await writeGithubJson('class-connect-data/accounts.json', { version: 1, accounts: db.accounts }, db.sha, 'CLASS CONNECT VIP membership activation');
-      }
-      const { passwordHash, salt, vipPaymentRefs, ...safe } = account;
-      return send(res, 200, { ok: true, user: safe, vipUntil: account.vipUntil });
+      const account = await activateVerifiedVipTransaction(tx);
+      return send(res, 200, { ok: true, user: publicVipAccount(account), vipUntil: account.vipUntil });
     }
     return send(res, 400, { error: 'Unknown VIP payment action.' });
   } catch (error) {

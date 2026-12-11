@@ -33,9 +33,11 @@ check(/dms/.test(cleanup)&&/leaderChat/.test(cleanup)&&/group/.test(cleanup)&&/c
 check(/deleteStoredFile/.test(cleanup)&&/class-connect-data\/files.json/.test(cleanup),'Expired PDF/voice attachment files and metadata are cleaned up');
 check(/CRON_SECRET/.test(cleanup)&&/cleanup-messages/.test(vercel)&&/0 2 \* \* \*/.test(vercel),'Daily cleanup is protected and scheduled through Vercel Cron');
 
-const vipApi=readFileSync('api/vip-payment.js','utf8'), platformApi=readFileSync('api/platform-admin.js','utf8'), accountView=readFileSync('js/views/account.js','utf8'), uiCore=readFileSync('js/core/ui.js','utf8');
-check(/monthly: \{ amount: 100000/.test(vipApi)&&/yearly: \{ amount: 1000000/.test(vipApi)&&/PAYSTACK_SECRET_KEY/.test(vipApi),'VIP monthly/yearly pricing is verified through Paystack server-side');
-check(/vipUntil/.test(vipApi)&&/writeGithubJson/.test(vipApi),'Verified VIP membership expiry is saved in private GitHub account storage');
+const vipApi=readFileSync('api/vip-payment.js','utf8'), vipLib=readFileSync('api/_vip.js','utf8'), webhook=readFileSync('api/paystack-webhook.js','utf8'), platformApi=readFileSync('api/platform-admin.js','utf8'), accountView=readFileSync('js/views/account.js','utf8'), uiCore=readFileSync('js/core/ui.js','utf8');
+check(/monthly: \{ amount: 100000/.test(vipLib)&&/yearly: \{ amount: 1000000/.test(vipLib)&&/PAYSTACK_SECRET_KEY/.test(vipLib),'VIP monthly/yearly pricing is verified through Paystack server-side');
+check(/vipUntil/.test(vipLib)&&/writeGithubJson/.test(vipLib)&&/activateVerifiedVipTransaction/.test(vipApi),'Verified VIP membership expiry is saved in private GitHub account storage');
+check(existsSync('api/paystack-webhook.js')&&/bodyParser: false/.test(webhook)&&/x-paystack-signature/.test(webhook)&&/createHmac\('sha512'/.test(webhook)&&/verifyPaystackReference/.test(webhook),'Paystack webhook verifies the raw-body signature and independently verifies successful transactions');
+check(/api\/paystack-webhook/.test(readFileSync('README.md','utf8'))&&/charge.success/.test(readFileSync('README.md','utf8')),'Paystack webhook setup URL and event are documented');
 check(/data-a="vip-buy"/.test(accountView)&&/data-change="vip-style"/.test(accountView),'Account page includes Paystack VIP checkout and selectable VIP styles');
 check(/isVip/.test(uiCore)&&/vip-name/.test(uiCore)&&/vip-spark/.test(uiCore),'VIP username effects are visible wherever usernames are rendered');
 check(/data-admin-remove-course/.test(readFileSync('js/views/leader.js','utf8'))&&/data-admin-inspect-community/.test(readFileSync('js/views/leader.js','utf8'))&&/remove-community/.test(platformApi)&&/actor\?\.isAdmin/.test(platformApi),'Platform administrator can inspect all community activity and remove invalid courses or communities');
