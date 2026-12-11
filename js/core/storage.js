@@ -167,9 +167,10 @@ function schedulePoll(delay = pollDelay) {
   if (syncTimer) clearTimeout(syncTimer);
   syncTimer = setTimeout(async () => {
     syncTimer = null;
+    const startedAt = Date.now();
     const user = currentUser();
     if (user && document.visibilityState !== 'hidden') await pollSafely(user);
-    schedulePoll();
+    schedulePoll(Math.max(0, pollDelay - (Date.now() - startedAt)));
   }, delay);
 }
 

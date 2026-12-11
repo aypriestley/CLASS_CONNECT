@@ -63,6 +63,7 @@ assert.match(storage, /let pollDelay = 2000, saveRetryDelay = 0, saveRetryAt = 0
 assert.match(storage, /pollDelay = Math\.min\(pollDelay \* 2, 60000\)/);
 assert.match(storage, /saveRetryDelay = Math\.min\(saveRetryDelay \? saveRetryDelay \* 2 : 3000, 60000\)/);
 assert.match(storage, /function schedulePoll\(delay = pollDelay\)/);
+assert.match(storage, /schedulePoll\(Math\.max\(0, pollDelay - \(Date\.now\(\) - startedAt\)\)\)/);
 assert.match(storage, /syncing \|\| classRequestBusy\) return false/);
 assert.match(storage, /if \(saving \|\| classRequestBusy\) \{ saveQueued = true; return; \}/);
 assert.match(storage, /if \(saveQueued\) \{ saveQueued = false; scheduleSaveState\(0\); \}/);
