@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { mergeThreeWay } from '../js/core/merge.js';
+globalThis.location = { protocol: 'https:' };
+const { normalizeData } = await import('../js/core/store.js');
+
+const normalizedLegacy = normalizeData({ chat: [{ id: 'legacy' }], courses: null, timetable: undefined });
+assert.deepEqual(normalizedLegacy.chat, [{ id: 'legacy' }], 'existing legacy content is preserved');
+assert.deepEqual(normalizedLegacy.timetable, [], 'missing timetable array defaults safely');
+assert.deepEqual(normalizedLegacy.info, [], 'missing class-info array defaults safely');
+assert.deepEqual(normalizedLegacy.dms, {}, 'invalid object fields default safely');
 
 const base = {
   communityId: 'community-1',
@@ -64,7 +72,7 @@ assert.match(chatUi, /presencePoll = setInterval\(\(\) => \{[\s\S]*?\}, 6000\)/)
 assert.match(chatUi, /scheduleSaveState\(\)/);
 assert.match(setup, /import \{ scheduleSaveState \} from '\.\.\/core\/storage\.js'/);
 assert.match(setup, /'setup-next': \(\) => \{[^\n]*scheduleSaveState\(0\)/);
-assert.match(sw, /cc-v12-class-sync-retry/);
+assert.match(sw, /cc-v13-class-data-normalization/);
 assert.match(sw, /'\/js\/core\/merge\.js'/);
 assert.match(app, /addEventListener\('cc:remote-update'/);
 assert.match(presence, /typingUntil|lastSeen/);

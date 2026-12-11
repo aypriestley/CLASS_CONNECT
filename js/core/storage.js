@@ -1,5 +1,5 @@
 // GitHub is the shared source of truth for class content. Browser storage is only an offline cache.
-import { S, emit } from './store.js';
+import { S, emit, normalizeData } from './store.js';
 import { mergeThreeWay } from './merge.js';
 import { makePdfUrl } from './util.js';
 import { uploadRemote, remoteUrl } from './remote.js';
@@ -25,7 +25,7 @@ async function readRemote(user) {
   const response = await fetch(remotePath(user.communityId), { credentials: 'include', cache: 'no-store' });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(`${result.error || 'Could not load shared class data.'} (HTTP ${response.status})`);
-  const state = { communityId: user.communityId, community: result.community || null, data: result.data || {}, notifications: result.notifications || [] };
+  const state = { communityId: user.communityId, community: result.community || null, data: normalizeData(result.data), notifications: result.notifications || [] };
   return { result, state, snapshot: JSON.stringify(state, replacer) };
 }
 
@@ -40,7 +40,7 @@ async function pullRemote(user, { force = false } = {}) {
     if (serverSnapshot === lastServerSnapshot && !force) { remoteSha = result.sha || remoteSha; return false; }
     const localHasUnsavedChanges = !!lastServerSnapshot && localSnapshot !== lastServerSnapshot;
     if (force || !localHasUnsavedChanges) {
-      S.data[user.communityId] = state.data && typeof state.data === 'object' ? state.data : {};
+      S.data[user.communityId] = normalizeData(state.data);
       if (state.community && typeof state.community === 'object') { const i = S.communities.findIndex((c) => c.id === user.communityId); if (i >= 0) S.communities[i] = state.community; else S.communities.push(state.community); }
       S.notifs[user.id] = Array.isArray(state.notifications) ? state.notifications : [];
       remoteSha = result.sha || null;
@@ -70,7 +70,7 @@ async function rebaseAfterConflict(user) {
     let local = {};
     try { local = JSON.parse(snapshotFor(user)); } catch {}
     const merged = mergeThreeWay(base, local, serverState);
-    S.data[user.communityId] = merged.data && typeof merged.data === 'object' ? merged.data : serverState.data;
+    S.data[user.communityId] = normalizeData(merged.data || serverState.data);
     if (merged.community && typeof merged.community === 'object') { const i = S.communities.findIndex((c) => c.id === user.communityId); if (i >= 0) S.communities[i] = merged.community; else S.communities.push(merged.community); }
     S.notifs[user.id] = Array.isArray(merged.notifications) ? merged.notifications : serverState.notifications;
     remoteSha = result.sha || null;
@@ -98,7 +98,7 @@ export async function loadState() {
     if (!raw) return;
     const parsed = JSON.parse(raw);
     if (parsed?.communityId !== (user.communityId || null) || !parsed.data || typeof parsed.data !== 'object') return;
-    if (user.communityId) S.data[user.communityId] = parsed.data;
+    if (user.communityId) S.data[user.communityId] = normalizeData(parsed.data);
     S.notifs[user.id] = Array.isArray(parsed.notifications) ? parsed.notifications : (S.notifs[user.id] || []);
     last = raw;
   } catch {}

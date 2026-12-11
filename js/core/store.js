@@ -118,6 +118,16 @@ export const unreadCount = (id = S.session) => (S.notifs[id] || []).filter((n) =
 export function blankData() {
   return { chat: [], leaderChat: [], dms: {}, categories: [], resources: [], announcements: [], assignments: [], questions: [], groups: [], answers: [], timetable: [], info: [], reports: [], ghostLog: [] };
 }
+export function normalizeData(value) {
+  const data = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const defaults = blankData();
+  const normalized = { ...defaults, ...data };
+  for (const [key, fallback] of Object.entries(defaults)) {
+    if (Array.isArray(fallback)) normalized[key] = Array.isArray(data[key]) ? data[key] : fallback;
+    else if (!data[key] || typeof data[key] !== 'object' || Array.isArray(data[key])) normalized[key] = fallback;
+  }
+  return normalized;
+}
 export const defaultPrefs = () => ({ assignments: true, announcements: true, academics: true, messages: true, updates: true });
 
 export function createUser(p) {
