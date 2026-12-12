@@ -1,5 +1,5 @@
 // CLASS CONNECT — app entry: route table, access guards, rendering.
-import { setRoutes, start, go, match, here } from './core/router.js';
+import { setRoutes, start, go, match, here, rerender } from './core/router.js';
 import { shell } from './core/shell.js';
 import { ic } from './core/icons.js';
 import { header, empty, registerActions, toast, closeAllSheets } from './core/ui.js';
@@ -103,6 +103,7 @@ function render() {
 }
 
 registerActions({ 'exit-example': () => { exitExample(); go('/', { replace: true }); },
+  'dismiss-manager-banner': () => { try { sessionStorage.setItem(`cc_hide_manager_banner:${me()?.id || ''}`, '1'); } catch {} rerender(); },
   locked: () => toast("You don't have permission for that. Ask the Founding Leader.", 'err') });
 boot().then(() => { start((rerender) => render.call(null, rerender)); if (paymentNotice) toast(paymentNotice.text, paymentNotice.ok ? 'ok' : 'err'); }).catch((error) => {
   const node = document.getElementById('app');
