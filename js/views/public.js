@@ -28,7 +28,7 @@ const aside = (title, text) => `<aside class="auth-aside">${logoFull(44)}<div><h
   <div class="aside-points"><div class="aside-point"><span class="li-ic">${ic('chat', 18)}</span>Class chat, groups and private messages</div><div class="aside-point"><span class="li-ic or">${ic('clipboard', 18)}</span>Assignments, announcements and timetables</div><div class="aside-point"><span class="li-ic gr">${ic('book', 18)}</span>PDF resources and voice notes in one place</div></div></aside>`;
 const authWrap = (a, inner) => `<div class="plain"><div class="auth">${a}<div class="plain-in">${inner}</div></div></div>`;
 const authNotice = () => !authConfigured()
-  ? `<div class="banner wn" role="status">${ic('info',18)}<span>GitHub account storage is not configured yet. Add the private GitHub storage settings in Vercel.</span></div>`
+  ? `<div class="banner wn" role="status">${ic('info',18)}<span>Supabase storage is not configured yet. Add the server-side Supabase settings in Vercel.</span></div>`
   : (authStatusMessage() ? `<div class="banner wn" role="status">${ic('alert',18)}<span>${esc(authStatusMessage())}</span></div>` : '');
 
 /* ---------- landing ---------- */

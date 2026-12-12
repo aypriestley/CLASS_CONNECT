@@ -1,29 +1,11 @@
 import { randomBytes, scrypt as scryptCb, timingSafeEqual, createHmac } from 'node:crypto';
 import { promisify } from 'node:util';
-import { env, send, readJson, guard } from './_lib.js';
+import { env, send, readJson, guard, getAccounts, saveAccounts, createLeaderApproval, updateLeaderApproval } from './_lib.js';
 const scrypt = promisify(scryptCb);
-const DB_PATH = 'class-connect-data/accounts.json';
 const ADMIN_USERNAME = 'aypriestley';
 const cookieName = 'cc_session';
-const githubReady = () => !!(env('GITHUB_TOKEN') && env('GITHUB_OWNER') && env('GITHUB_REPO'));
-const headers = () => ({ accept: 'application/vnd.github+json', authorization: `Bearer ${env('GITHUB_TOKEN')}`, 'x-github-api-version': '2022-11-28', 'user-agent': 'class-connect-auth' });
-const dbUrl = () => `https://api.github.com/repos/${encodeURIComponent(env('GITHUB_OWNER'))}/${encodeURIComponent(env('GITHUB_REPO'))}/contents/${DB_PATH}`;
-async function readDb() {
-  if (!githubReady()) throw new Error('GitHub storage is not configured in Vercel.');
-  const r = await fetch(`${dbUrl()}?ref=${encodeURIComponent(env('GITHUB_BRANCH','main'))}`, { headers: headers() });
-  if (r.status === 404) return { accounts: [], sha: null };
-  if (!r.ok) throw new Error(`Could not read the private GitHub account file (${r.status}).`);
-  const x = await r.json();
-  const raw = Buffer.from(x.content.replace(/\n/g,''), 'base64').toString('utf8');
-  const data = JSON.parse(raw || '{}');
-  return { accounts: Array.isArray(data.accounts) ? data.accounts : [], sha: x.sha };
-}
-async function writeDb(accounts, sha) {
-  const body = { message: 'CLASS CONNECT account update', content: Buffer.from(JSON.stringify({ version: 1, accounts }, null, 2)).toString('base64'), branch: env('GITHUB_BRANCH','main'), ...(sha ? { sha } : {}) };
-  const r = await fetch(dbUrl(), { method:'PUT', headers:{...headers(),'content-type':'application/json'}, body:JSON.stringify(body) });
-  const d = await r.json().catch(()=>({}));
-  if (!r.ok) throw new Error(d.message || `Could not save accounts to GitHub (${r.status}).`);
-}
+async function readDb(){return{accounts:await getAccounts(),sha:null};}
+async function writeDb(accounts){await saveAccounts(accounts);}
 const secret = () => { const s=env('AUTH_SECRET'); if(s.length<32) throw new Error('Set AUTH_SECRET in Vercel to a random value of at least 32 characters.'); return s; };
 function makeToken(user) { const payload=Buffer.from(JSON.stringify({id:user.id, exp:Date.now()+3650*86400000})).toString('base64url'); const sig=createHmac('sha256',secret()).update(payload).digest('base64url'); return `${payload}.${sig}`; }
 function readToken(req) { const raw=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1); if(!raw)return null; const [p,s]=raw.split('.'); if(!p||!s)return null; const expected=createHmac('sha256',secret()).update(p).digest(); let got; try{got=Buffer.from(s,'base64url')}catch{return null} if(got.length!==expected.length||!timingSafeEqual(got,expected))return null; try{const v=JSON.parse(Buffer.from(p,'base64url').toString()); return v.exp>Date.now()?v:null}catch{return null} }
@@ -94,7 +76,7 @@ async function handler(req,res) {
      schoolId=community.schoolId;deptId=community.deptId;
    }
    const user={id:randomBytes(16).toString('hex'),username,role,status,founding:wantsAdmin?true:founding,isAdmin:wantsAdmin,perms:wantsAdmin?{announcements:true,resources:true,questions:true,answers:true,assignments:true,inbox:true,moderation:true,ghost:true,groups:true,members:true,applications:true,settings:true}:{},prefs:{assignments:true,announcements:true,academics:true,messages:true,updates:true},communityId:role==='leader'?community.communityId:community.communityId,school:role==='leader'?school:community.school,dept:role==='leader'?dept:community.dept,schoolId,deptId,level,position:String(input.position||''),customPosition:String(input.customPosition||''),communityStatus:role==='leader'?(community.communityStatus||'setup'):(community.communityStatus||'setup'),setupStep:community.setupStep||1,joined:Date.now(),salt,passwordHash};
-   db.accounts.push(user); await writeDb(db.accounts,db.sha); setCookie(res,makeToken(user)); return send(res,201,{user:publicUser(user),directory:makeDirectory(db.accounts,user)});
+   db.accounts.push(user); await writeDb(db.accounts); if(role==='leader'&&status==='pending') await createLeaderApproval({communityId:user.communityId,applicantId:user.id}); setCookie(res,makeToken(user)); return send(res,201,{user:publicUser(user),directory:makeDirectory(db.accounts,user)});
   }
   if(action==='login'){
    const username=String(input.username||'').trim().toLowerCase(); const user=db.accounts.find(a=>a.username.toLowerCase()===username);
@@ -116,7 +98,7 @@ async function handler(req,res) {
    if(!authorised)return send(res,403,{error:'Only an authorised community leader or the platform administrator can decide this application.'});
    target.status=decision==='approve'?'active':'rejected';
    if(decision==='approve')target.perms=target.perms||{};
-   await writeDb(db.accounts,db.sha);
+   await writeDb(db.accounts); await updateLeaderApproval({communityId:target.communityId,applicantId:target.id,approverId:actor.id,status:decision==='approve'?'approved':'rejected'});
    return send(res,200,{ok:true,user:publicUser(target),users:db.accounts.filter(a=>a.communityId===actor.communityId).map(publicUser)});
   }
   if(action==='update-vip-style'){
@@ -125,11 +107,11 @@ async function handler(req,res) {
    const user=db.accounts[index];
    if(!(user.isAdmin||user.vipLifetime||Number(user.vipUntil||0)>Date.now()))return send(res,403,{error:'An active VIP membership is required to change your VIP look.'});
    user.vipStyle=style;
-   await writeDb(db.accounts,db.sha);
+   await writeDb(db.accounts);
    return send(res,200,{user:publicUser(user)});
   }
-  if(action==='delete'){db.accounts.splice(index,1);await writeDb(db.accounts,db.sha);clearCookie(res);return send(res,200,{ok:true});}
-  if(action==='update'){if(input.role!==undefined&&!db.accounts[index].isAdmin&&String(input.role)!==db.accounts[index].role)return send(res,403,{error:'An account role cannot be changed. One account is either a Student or a Leader.'});const username=String(input.username||'').trim();if(db.accounts[index].isAdmin)return send(res,403,{error:'The administrator username is reserved and cannot be changed.'});if(!/^[A-Za-z0-9]{3,20}$/.test(username))return send(res,400,{error:'Invalid username.'});if(username.toLowerCase()===ADMIN_USERNAME)return send(res,409,{error:'That username is reserved.'});if(db.accounts.some((a,i)=>i!==index&&a.username.toLowerCase()===username.toLowerCase()))return send(res,409,{error:'That username is already taken.'});db.accounts[index].username=username;await writeDb(db.accounts,db.sha);return send(res,200,{user:publicUser(db.accounts[index])});}
+  if(action==='delete'){if(db.accounts[index].isAdmin)return send(res,403,{error:'The founding administrator account is protected.'});db.accounts.splice(index,1);await writeDb(db.accounts);clearCookie(res);return send(res,200,{ok:true});}
+  if(action==='update'){if(input.role!==undefined&&!db.accounts[index].isAdmin&&String(input.role)!==db.accounts[index].role)return send(res,403,{error:'An account role cannot be changed. One account is either a Student or a Leader.'});const username=String(input.username||'').trim();if(db.accounts[index].isAdmin)return send(res,403,{error:'The administrator username is reserved and cannot be changed.'});if(!/^[A-Za-z0-9]{3,20}$/.test(username))return send(res,400,{error:'Invalid username.'});if(username.toLowerCase()===ADMIN_USERNAME)return send(res,409,{error:'That username is reserved.'});if(db.accounts.some((a,i)=>i!==index&&a.username.toLowerCase()===username.toLowerCase()))return send(res,409,{error:'That username is already taken.'});db.accounts[index].username=username;await writeDb(db.accounts);return send(res,200,{user:publicUser(db.accounts[index])});}
   return send(res,400,{error:'Unknown account action.'});
  }catch(e){return send(res,503,{error:e.message||'Account service unavailable.'});}
 }

@@ -60,7 +60,7 @@ export const account = {
     <div class="sec-h"><h2>Install app</h2></div><div class="card"><div class="row"><span class="li-ic or">${ic('phone', 20)}</span><span class="li-t grow"><b>${isInstalled() ? 'Installed' : 'Add to your home screen'}</b><small>${isInstalled() ? 'CLASS CONNECT is installed on this device.' : 'Open it full-screen like an app, even with a weak connection.'}</small></span>${installButton('btn orange sm')}</div></div>
     <div class="sec-h"><h2>Complaints &amp; suggestions</h2></div>
     <div class="card feedback-card"><div class="contact-card"><span class="li-ic or">${ic('message-square', 20)}</span><div class="li-t"><b>Help us improve CLASS CONNECT</b><small>Report a problem, make a complaint or suggest a feature. You can also email <a href="mailto:priestleyayeni@gmail.com">priestleyayeni@gmail.com</a> directly.</small></div></div><label class="field"><span>Your message</span><textarea id="cc-feedback-message" rows="4" maxlength="3000" placeholder="Tell us what happened or what you would like us to improve…"></textarea></label><button class="btn orange block" type="button" data-a="send-feedback">Send feedback to Priestley</button><small class="muted" style="display:block;margin-top:8px">The founding administrator, aypriestley, manages the platform and can add or remove content and accounts when needed.</small></div>
-    <div class="sec-h"><h2>Your data</h2></div><div class="card"><p class="muted" style="font-size:13.5px">${S.sandbox ? 'You are viewing the example. Nothing here is saved.' : 'Your account and shared class content are stored in the private GitHub repository. This device keeps a temporary cache so the app can reopen more smoothly. Platform administrator aypriestley can review chats across schools for platform safety and moderation, and can remove accounts that violate platform rules.'}</p></div>
+    <div class="sec-h"><h2>Your data</h2></div><div class="card"><p class="muted" style="font-size:13.5px">${S.sandbox ? 'You are viewing the example. Nothing here is saved.' : 'Your account and shared class content are stored in the Supabase database and private Storage. This device keeps a temporary cache so the app can reopen more smoothly. Platform administrator aypriestley can review chats across schools for platform safety and moderation, and can remove accounts that violate platform rules.'}</p></div>
     <div class="stack" style="margin-top:6px"><button class="btn outline block" data-a="logout">${ic('logout', 18)} Log out</button><button class="btn danger-o block" data-a="acc-delete">${ic('trash', 18)} Delete account</button></div>`;
   },
 };
@@ -105,7 +105,7 @@ registerActions({
     s.el.addEventListener('click', (e) => { if (e.target.closest('[data-a="pwa-install"],[data-a="logout"]')) s.close(); });
   },
   'acc-delete': async () => {
-    if (!(await confirmDialog({ title: 'Delete your account?', message: 'This permanently removes your account from GitHub storage. You will be logged out and can register again with a new account.', confirmLabel: 'Delete account' }))) return;
+    if (!(await confirmDialog({ title: 'Delete your account?', message: 'This permanently removes your account from Supabase. You will be logged out and can register again with a new account.', confirmLabel: 'Delete account' }))) return;
     try { await deleteAccount(); logout(); go('/', { replace: true }); toast('Your account has been deleted.', 'ok'); } catch (e) { toast(e.message || 'Could not delete your account.', 'err'); }
   },
 });

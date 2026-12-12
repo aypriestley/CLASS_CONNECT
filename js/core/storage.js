@@ -1,4 +1,4 @@
-// GitHub is the shared source of truth for class content. Browser storage is only an offline cache.
+// Supabase is the shared source of truth for class content. Browser storage is only an offline cache.
 import { S, emit } from './store.js';
 import { makePdfUrl } from './util.js';
 import { uploadRemote, remoteUrl } from './remote.js';
@@ -45,8 +45,8 @@ export async function loadState() {
   if (remoteOn()) {
     try { await pullRemote(user, { force: true }); return; }
     catch (error) {
-      console.warn('Shared GitHub data could not be loaded:', error.message);
-      import('./ui.js').then((ui) => ui.toast(`Could not load the latest class data: ${error.message || 'The server could not reach GitHub.'}`, 'err'));
+      console.warn('Shared class data could not be loaded:', error.message);
+      import('./ui.js').then((ui) => ui.toast(`Could not load the latest class data: ${error.message || 'The server could not reach Supabase.'}`, 'err'));
     }
   }
   try {
@@ -80,13 +80,13 @@ export async function saveState() {
       import('./ui.js').then((ui) => ui.toast('Another device updated this class at the same time. The latest saved class data has been loaded; please reapply your change.', 'err'));
       return;
     }
-    if (!response.ok) throw new Error(result.error || 'GitHub could not save class data.');
+    if (!response.ok) throw new Error(result.error || 'Supabase could not save class data.');
     remoteSha = result.sha || remoteSha;
     lastServerSnapshot = raw;
     last = raw;
   } catch (error) {
-    console.warn('GitHub class data save failed:', error.message);
-    if (!warned) { warned = true; import('./ui.js').then((ui) => ui.toast('Your latest changes could not be saved to GitHub. Check your connection.', 'err')); }
+    console.warn('Supabase class data save failed:', error.message);
+    if (!warned) { warned = true; import('./ui.js').then((ui) => ui.toast('Your latest changes could not be saved to Supabase. Check your connection.', 'err')); }
   } finally { saving = false; }
 }
 

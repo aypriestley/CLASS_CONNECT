@@ -1,4 +1,4 @@
-import { send, guard, readJson, verifyUser, readGithubJson, writeGithubJson, getProfile } from './_lib.js';
+import { send, guard, readJson, verifyUser, readStoreJson, writeStoreJson, getProfile } from './_lib.js';
 
 const validId = (v) => /^[a-f0-9]{32}$/i.test(String(v || ''));
 const pathFor = (communityId, userId) => `class-connect-data/presence/${communityId}/${userId}.json`;
@@ -10,11 +10,11 @@ function mayDirectMessage(a, b) {
   return leader.status === 'active' && (leader.isAdmin || leader.founding || leader.perms?.inbox === true);
 }
 async function readPresence(communityId, userId) {
-  const row = await readGithubJson(pathFor(communityId, userId));
+  const row = await readStoreJson(pathFor(communityId, userId));
   return { value: row.data && !Array.isArray(row.data) ? row.data : {}, sha: row.sha || null };
 }
 async function savePresence(communityId, userId, value, sha) {
-  await writeGithubJson(pathFor(communityId, userId), value, sha, 'CLASS CONNECT private presence update');
+  await writeStoreJson(pathFor(communityId, userId), value, sha, 'CLASS CONNECT private presence update');
 }
 
 export default async function handler(req, res) {

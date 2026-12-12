@@ -1,6 +1,6 @@
 // Application state, relationships and permissions.
 //   School -> Department -> Level -> Community
-// Accounts and shared class records are stored through the private GitHub repository API.
+// Accounts and shared class records are stored through the Supabase-backed server API.
 import { uid, hash } from './util.js';
 
 export const LEVELS = [100, 200, 300, 400, 500, 600, 700];

@@ -1,5 +1,5 @@
 // Public runtime settings. All credentials remain server-side.
-export const CFG = { provider: 'github', requireAuth: true };
+export const CFG = { provider: 'supabase', requireAuth: true };
 const localFile=location.protocol==='file:';let configPromise;
 export function loadConfig(){if(localFile)return Promise.resolve(CFG);if(!configPromise)configPromise=(async()=>{try{const r=await fetch('/api/config',{headers:{accept:'application/json'},cache:'no-store'});if(r.ok){const x=await r.json();Object.assign(CFG,x)}}catch{}return CFG})();return configPromise}
-export const remoteOn=()=>CFG.provider==='github';
+export const remoteOn=()=>CFG.provider==='supabase';

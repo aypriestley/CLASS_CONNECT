@@ -1,62 +1,60 @@
 # CLASS CONNECT
 
-CLASS CONNECT uses a private GitHub repository as its storage backend through Vercel server functions. Supabase has been removed.
+CLASS CONNECT is a student community application. GitHub is used only to host source code and deployment history. Application records are stored in Supabase Postgres; PDFs and voice notes are stored in the private `class-connect-files` Supabase Storage bucket. Paystack is the only payment provider.
 
-## What is stored in GitHub
-- **Accounts and login:** usernames, password hashes, account roles and class membership are saved in `class-connect-data/accounts.json`. Passwords are scrypt-hashed; raw passwords are never saved.
-- **Shared class content:** each class has a shared record at `class-connect-data/communities/<community-id>.json`. This stores general/group/direct chat records, announcements, assignments, questions and answers, timetable entries, resources/categories, class information, reports, group details, community settings and per-user notifications.
-- **Files:** PDFs and voice-note uploads are stored in the private repository, with access metadata in `class-connect-data/files.json`.
-- **Browser storage:** used only as a temporary/offline cache. GitHub is the shared source of truth. The app loads shared class data after login, saves changes automatically, and checks for updates from other devices about every six seconds.
+## Backend architecture
 
-## Account behaviour
-- Registration and login use username + password. No email address is requested.
-- Passwords are stored as scrypt hashes with individual random salts.
-- A signed, HTTP-only cookie restores the login when the site is reopened. Logging out clears it.
-- A signed-in user can delete their own account. With no email collected, a forgotten password cannot be recovered if the user is already logged out.
+- `cc_accounts`: account identity, password hashes, roles, administrator flag, VIP expiry and account metadata.
+- `cc_communities`: community identity and descriptive metadata.
+- `cc_community_data`: community chats, groups, announcements, assignments, questions, answers, resources, timetables, reports and per-user notification data.
+- `cc_leader_approvals`: leader application records (reserved for the approval workflow).
+- `cc_dm_presence`: private online/typing presence.
+- `cc_files`: private file metadata and Storage object paths.
+- `cc_vip_payments`: verified Paystack VIP payment ledger.
+- `cc_platform_settings`: platform-wide settings, including the 60-day retention policy.
+- `cc_notifications`: notification records (community notification arrays remain in `cc_community_data.notifications` for compatibility with the current client).
 
-## Vercel environment variables
-Set these server-side in Vercel (Production, Preview and Development as needed):
+The Vercel API uses `SUPABASE_SERVICE_ROLE_KEY` only in server-side code. It must never be exposed as a `VITE_`, `NEXT_PUBLIC_`, or other frontend variable. The Storage bucket must remain private.
 
-| Variable | Value |
+## Environment variables
+
+Set these in Vercel Project Settings → Environment Variables:
+
+| Variable | Purpose |
 |---|---|
-| `STORAGE_PROVIDER` | `github` |
-| `GITHUB_OWNER` | GitHub account or organisation owning the private storage repo |
-| `GITHUB_REPO` | `class-connect-private-files` |
-| `GITHUB_BRANCH` | `main` (or the actual default branch) |
-| `GITHUB_TOKEN` | Fine-grained token limited to that private repo, Contents read/write |
-| `AUTH_SECRET` | Random secret, at least 32 characters |
-| `FILE_URL_SECRET` | A different random secret, at least 32 characters |
-| `ADMIN_SETUP_KEY` | Private random key (at least 24 characters), used once to create `aypriestley` |
+| `SUPABASE_URL` | Existing Supabase project URL |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-only Supabase service-role key |
+| `AUTH_SECRET` | Random secret of at least 32 characters for session signatures |
+| `FILE_URL_SECRET` | Different random secret of at least 32 characters for short-lived file links |
+| `PAYSTACK_SECRET_KEY` | Paystack test or live secret key; server only |
+| `CRON_SECRET` | Random secret of at least 32 characters for scheduled cleanup |
+| `ADMIN_SETUP_KEY` | Optional first-registration key for the reserved `aypriestley` account; at least 24 characters |
 
-Never put these secrets in frontend code or commit them. The main app repository and private storage repository must be separate.
+Do not add Supabase credentials to frontend code or commit real secrets. `.env.example` contains placeholders only.
 
-## Important GitHub storage limits
-GitHub is a code-hosting/file API, not a real-time database like the backend used by WhatsApp. This implementation writes each class's shared content into one JSON file. Simultaneous edits can conflict; the app detects a conflict and reloads the latest saved class data, so the user may need to reapply the last change. The API also blocks a class data file from growing beyond 850 KB. This is suitable for a small test/pilot, not a large or busy production deployment. A true WhatsApp-like service for many students needs a database and real-time messaging service. Do not advertise this GitHub version as suitable for thousands of simultaneous users.
+## Administrator and VIP
 
-## Deploy
-1. Extract this ZIP and upload its contents to your main application repository.
-2. Import/connect that main application repository in Vercel.
-3. Add the listed environment variables to the Vercel project. `PAYSTACK_SECRET_KEY` is required only when enabling VIP checkout.
-4. Redeploy.
-5. Open `/api/health`; it should return `ok: true` and an empty `missing` list.
-6. Test two separate accounts on two devices/browsers: send chats, create announcements, update timetable and upload/download files. Confirm both devices see the updates before inviting students.
+The reserved username `aypriestley` is treated server-side as the founding administrator and receives permanent administrator, leader and lifetime VIP privileges. The account cannot be removed through the platform console. An administrator can grant a registered username VIP for a number of days or for lifetime. Monthly VIP is ₦1,000 and yearly VIP is ₦10,000. VIP is activated only after server-side Paystack verification; verified transactions are recorded in `cc_vip_payments`.
 
+The existing client premium styling distinguishes VIP members from ordinary students. Leader gemstones remain tied to active leader/admin role; a VIP student does not receive a leader gemstone.
 
-## Administrator account
-The reserved username is `aypriestley`. Set a private `ADMIN_SETUP_KEY` in Vercel before creating it. During Leader Registration, enter `aypriestley`; the administrator setup-key field will appear. The key is required to create the only administrator account. The account receives all current leader permissions in its own class community and displays a diamond before its username. Usernames are unique regardless of capitalization. The first active leader for a school + department + level class community can register without approval. Later leader applications for that same community remain pending until an active leader in that exact community who has application-review permission approves or rejects them. A leader from another department or level cannot approve the application.
+## Files
 
+PDF and voice uploads go to the private `class-connect-files` bucket. The server writes metadata to `cc_files` and creates short-lived same-origin download URLs only after checking the signed-in user's community access. Never make the bucket public.
 
-## Private chat presence
+## Vercel API functions
 
-Private student-to-leader conversations display Online or Last seen, and show a typing indicator while the other person is composing. No read receipts are included. Presence is best-effort: the app refreshes a signed-in user's heartbeat once per minute, considers them online for up to 2.5 minutes after the last heartbeat, and checks the other participant's status about every six seconds. Presence and typing state use separate per-user JSON files in the private GitHub storage repository. GitHub is not a real-time presence service; these indicators can be delayed or unavailable and this implementation is for small-scale testing, not high-concurrency production.
+The API uses a catch-all entry point at `api/[...path].js`. It dispatches the existing `/api/*` URLs to their handler modules in `server/handlers`, preserving client-facing route names and HTTP methods while deploying one Vercel serverless function. The daily cleanup route remains `/api/cleanup-messages` at 02:00 UTC.
 
-## VIP payments (Paystack)
-Set `PAYSTACK_SECRET_KEY` in Vercel as a server-only environment variable. Use the Paystack test secret key while testing, then replace it with the live secret key before accepting real payments. Class Connect does not collect a member email; checkout uses a generated account-specific alias for Paystack's required email field. Monthly VIP is ₦1,000 and yearly VIP is ₦10,000. The app verifies the transaction directly with Paystack before saving membership expiry in the private GitHub accounts file.
+## Deployment
 
-**Configure the webhook as well:** in the Paystack Dashboard, open Settings → API Keys & Webhooks and set the webhook URL to `https://YOUR-CLASS-CONNECT-DOMAIN/api/paystack-webhook` (use your actual deployed domain). Paystack sends `charge.success` events to this endpoint. The endpoint validates Paystack's HMAC-SHA512 signature against the exact raw request body, then independently verifies the transaction with Paystack before granting VIP. The normal checkout-return verification remains enabled too. Both paths use the same transaction-reference check, so a payment cannot extend VIP twice if the callback and webhook both arrive. If the webhook temporarily cannot save to GitHub, it returns an error so Paystack can retry. Keep `PAYSTACK_SECRET_KEY` server-only; never put it in frontend code or a public repository.
+1. Confirm the existing Supabase tables and private bucket are present. Do not run a second schema-creation script over an existing database.
+2. Configure all required environment variables in Vercel for Preview and Production as appropriate.
+3. Deploy this repository to Vercel.
+4. Configure the Paystack webhook as `https://YOUR-DOMAIN/api/paystack-webhook`.
+5. Verify `/api/health` reports Supabase and Paystack readiness.
+6. Test registration/login, community data, private file access, admin grants, checkout and cleanup in a non-production/test account before enabling live payments.
 
-The platform administrator `aypriestley` has a global Platform Console at Leader Dashboard → Platform Console. It shows accounts, communities and recent activity across the platform and can remove invalid course entries.
+## Important validation note
 
-## Founding administrator VIP grants
-
-The reserved `aypriestley` platform administrator has lifetime VIP privileges automatically. From **Leader → Platform Console → Grant free VIP access**, the founding administrator can enter any registered username and choose 7, 30, 90, 180, or 365 days, or Lifetime. Grants are saved to the private GitHub `class-connect-data/accounts.json` account store. Only the authenticated platform administrator can use this action; duration and username are validated server-side. A timed grant extends any currently active paid or gifted VIP period.
+Local source checks cannot verify the schema or contents of a live Supabase project, live Paystack credentials, Vercel's deployed function inventory, or production browser behavior. Those require the actual project credentials and deployment environment. The SQL provided alongside this project is a schema reference, not proof that the live tables match it.

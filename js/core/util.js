@@ -115,7 +115,7 @@ export function pickPdf(options = {}) {
       if (f.type !== 'application/pdf' && !/\.pdf$/i.test(f.name)) return resolve({ error: 'Only PDF files are accepted.' });
       if (f.size > MAX_PDF) return resolve({ error: 'That PDF is larger than 10 MB.' });
       await loadConfig();
-      if (remoteOn() && f.size > MAX_CLOUD_PDF) return resolve({ error: 'For this private GitHub storage setup, PDFs must be 2.5 MB or smaller.' });
+      if (remoteOn() && f.size > MAX_CLOUD_PDF) return resolve({ error: 'For this private Supabase Storage setup, PDFs must be 2.5 MB or smaller.' });
       if (f.size === 0) return resolve({ error: 'That file is empty.' });
       const id = uid('att');
       try { await putBlob('att:' + id, f, { name: f.name, visibility: options.visibility || 'community', threadUser: options.threadUser, groupId: options.groupId }); }

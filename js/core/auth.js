@@ -18,7 +18,7 @@ export async function updateRemoteUsername(username){const d=await api('update',
 export async function reviewLeaderApplication(userId, decision){const d=await api('review-leader',{userId,decision});if(Array.isArray(d.users))S.users=d.users.map(u=>({...u,prefs:{...defaultPrefs(),...(u.prefs||{})}}));return d.user;}
 export async function updateRemotePrefs(prefs){const u=S.users.find(x=>x.id===S.session);if(u)u.prefs=prefs;}
 export async function joinCommunity(communityId){const u=S.users.find(x=>x.id===S.session);if(!u)throw new Error('Sign in first.');u.communityId=communityId;return u;}
-export async function resubmitLeaderApplication(){throw new Error('Leader application updates need shared class records, which are not part of this account-only GitHub storage setup yet.');}
+export async function resubmitLeaderApplication(){throw new Error('Leader application updates need shared class records, which are not available in this account workflow.');}
 export async function initAuth(){try{await hydrateSignedInUser();return true;}catch(e){lastAuthError=e.message;clearAuthenticatedState();return true;}}
 
 export async function startVipPayment(plan){const r=await fetch('/api/vip-payment',{method:'POST',credentials:'include',headers:{'content-type':'application/json'},body:JSON.stringify({action:'initialize',plan})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Paystack checkout could not be started.');return d.authorizationUrl;}

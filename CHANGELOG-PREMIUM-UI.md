@@ -1,11 +1,10 @@
-# Premium UI/UX transformation
+# CLASS CONNECT premium interface and backend revision
 
-## Changed
-- Full CSS rewrite (bright glass design system, light + dark), self-hosted DM Sans (CSP-safe).
-- Redesigned: landing, auth, home, shell (dock/sidebar/topbar), chat, account, leader/admin tiles, new VIP page (/vip).
-- VIP identity (Aurora/Royal/Ember/Starlight): gem + decorative name + VIP tag + gradient message container + avatar ring, visible to everyone.
-- Server: one account cannot be both Student and Leader (api/auth.js); leader-only areas protected (api/class-data.js). Admin aypriestley exempt.
-- Contact priestleyayeni@gmail.com shown on landing, auth, account and VIP pages.
-- Dev harness scripts/dev-server.mjs and tests scripts/test-roles.mjs (in-memory GitHub/Paystack stand-ins; not for production).
-## Not tested live
-Real GitHub storage, Vercel deployment and real Paystack were not exercised.
+- Retained the existing normal and VIP interface system, leader gemstone distinction, and administrator console.
+- Replaced application persistence with the existing Supabase tables and private `class-connect-files` Storage bucket.
+- Removed the former GitHub JSON/file storage integration and Stripe references.
+- Kept Paystack as the sole payment provider; verified VIP transactions are tracked in `cc_vip_payments`.
+- Consolidated Vercel API handlers behind one catch-all serverless entry point while preserving endpoint paths.
+- Kept the 60-day message and eligible-attachment cleanup route.
+
+Static source tests and syntax checks are available. Live Supabase schema validation, real Paystack tests, Vercel deployment inventory and browser end-to-end tests still require the owner's environment credentials and deployment.

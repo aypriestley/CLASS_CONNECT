@@ -2,7 +2,7 @@
 import { canReadFile, createFileSignature, env, guard, getFileMetadata, provider, readJson, send, verifyUser } from './_lib.js';
 export default async function handler(req, res) {
   if (!guard(req, res, { max: 50 })) return;
-  if (provider() !== 'github') return send(res, 503, { error: 'GitHub file storage is not enabled.' });
+  if (provider() !== 'supabase') return send(res, 503, { error: 'Supabase Storage is not available.' });
   const user = await verifyUser(req);
   if (!user) return send(res, 401, { error: 'Sign in first.' });
   let input;
@@ -15,6 +15,6 @@ export default async function handler(req, res) {
     if (!file) return send(res, 404, { error: 'File record not found.' });
     const exp = Math.floor(Date.now() / 1000) + 180;
     const sig = createFileSignature({ key, uid: user.id, exp });
-    return send(res, 200, { url: `/api/github-download?key=${encodeURIComponent(key)}&uid=${encodeURIComponent(user.id)}&exp=${exp}&sig=${sig}` });
+    return send(res, 200, { url: `/api/file-download?key=${encodeURIComponent(key)}&uid=${encodeURIComponent(user.id)}&exp=${exp}&sig=${sig}` });
   } catch (error) { return send(res, 502, { error: error.message || 'Could not create file link.' }); }
 }

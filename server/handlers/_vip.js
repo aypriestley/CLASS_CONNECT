@@ -1,4 +1,4 @@
-import { env, readGithubJson, writeGithubJson } from './_lib.js';
+import { env, getProfile, upsertAccount, recordVipPayment, completeVipPayment } from './_lib.js';
 
 export const VIP_PLANS = {
   monthly: { amount: 100000, days: 30 },
@@ -17,23 +17,19 @@ export async function activateVerifiedVipTransaction(tx) {
     throw new Error('The verified payment does not match the selected VIP plan.');
   }
 
-  const path = 'class-connect-data/accounts.json';
-  const db = await readGithubJson(path);
-  const accounts = Array.isArray(db.data?.accounts) ? db.data.accounts : [];
-  const account = accounts.find((item) => item.id === userId);
+  const account = await getProfile(userId);
   if (!account) throw new Error('The CLASS CONNECT account for this payment could not be found.');
+  const inserted = await recordVipPayment({accountId:userId,reference,plan:planKey,amount:plan.amount,providerData:{currency:'NGN',status:'success'}});
   account.vipPaymentRefs = Array.isArray(account.vipPaymentRefs) ? account.vipPaymentRefs : [];
-
-  // A reference is applied once only, even when Paystack retries its webhook
-  // or the customer-return verification and webhook arrive together.
-  if (!account.vipPaymentRefs.includes(reference)) {
+  if (inserted && !account.vipPaymentRefs.includes(reference)) {
     const start = Math.max(Date.now(), Number(account.vipUntil || 0));
     account.vipUntil = start + plan.days * 86400000;
     account.vipPlan = planKey;
     account.vipPaymentRefs.push(reference);
     account.vipStyle = ['aurora', 'royal', 'ember', 'starlight'].includes(account.vipStyle) ? account.vipStyle : 'aurora';
-    await writeGithubJson(path, { version: 1, accounts }, db.sha, 'CLASS CONNECT VIP membership activation');
+    await upsertAccount(account);
   }
+  if (inserted) await completeVipPayment(reference);
   return account;
 }
 

@@ -35,10 +35,10 @@ async function boot() {
     try { await verifyVipPayment(paystackReference); history.replaceState(null, '', location.pathname); location.hash = '/vip'; paymentNotice = { ok: true, text: 'Payment verified. Your VIP membership is active.' }; }
     catch (error) { history.replaceState(null, '', location.pathname); location.hash = '/vip'; paymentNotice = { ok: false, text: error.message || 'We could not verify that payment yet. If you were charged, VIP will activate automatically once Paystack confirms it.' }; }
   }
-  await loadState(); // loads the shared class records from the private GitHub repository
+  await loadState(); // loads the shared class records from Supabase
   initTheme();
   initPwa();
-  // GitHub is the shared class-data source; local storage is only an offline cache.
+  // Supabase is the shared class-data source; local storage is only an offline cache.
   startAutosave();
 }
 

@@ -1,5 +1,5 @@
-// Private GitHub file storage through same-origin Vercel API routes.
-// GitHub credentials never enter browser JavaScript.
+// Private Supabase Storage through same-origin Vercel API routes.
+// Supabase credentials never enter browser JavaScript.
 import { CFG, remoteOn, loadConfig } from './config.js';
 
 async function api(path, body) {
@@ -23,11 +23,11 @@ function base64FromBytes(bytes) {
   return btoa(binary);
 }
 
-/** Uploads a PDF or voice note to the configured private GitHub repository. */
+/** Uploads a PDF or voice note to the configured private Supabase Storage bucket. */
 export async function uploadRemote(key, blob, options = {}) {
   await loadConfig();
   if (!remoteOn()) return null;
-  if (blob.size > 2.5 * 1024 * 1024) throw new Error('GitHub uploads are limited to 2.5 MB per file.');
+  if (blob.size > 2.5 * 1024 * 1024) throw new Error('Uploads are limited to 2.5 MB per file.');
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const result = await api('/api/upload-file', {
     key,
