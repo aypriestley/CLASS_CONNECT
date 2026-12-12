@@ -19,6 +19,7 @@ export function match(path) {
 let trail = [];
 let replacing = false;
 let started = false;
+let sheetPops = 0;
 function track(path) {
   if (replacing) { replacing = false; trail[trail.length ? trail.length - 1 : 0] = path; return; }
   if (trail.length > 1 && trail[trail.length - 2] === path) trail.pop();
@@ -53,7 +54,9 @@ export function start(fn) {
   renderer = fn;
   trail = [here()];
   addEventListener('hashchange', () => { track(here()); fn(false); });
+  addEventListener('cc-sheet-history-pop', () => { sheetPops++; });
   addEventListener('popstate', (event) => {
+    if (sheetPops > 0) { sheetPops--; return; }
     if (!started || event.state?.ccSheet) return;
     // The first phone Back from a nested screen is always Home. When already
     // at Home, do nothing: the browser/PWA can leave on the next Back press.

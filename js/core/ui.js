@@ -93,6 +93,7 @@ const stack = [];
 // Each open sheet owns one history entry, so the phone's Back button closes the sheet instead of leaving the screen.
 let pendingPops = 0;
 const pushSheetEntry = () => { try { history.pushState({ ccSheet: true }, ''); return true; } catch { return false; } };
+const announceSheetPop = () => { try { dispatchEvent(new CustomEvent('cc-sheet-history-pop')); } catch {} };
 export function openSheet(inner, { onClose, wide = false } = {}) {
   const ov = document.createElement('div');
   ov.className = 'overlay';
@@ -108,7 +109,8 @@ export function openSheet(inner, { onClose, wide = false } = {}) {
       stack.splice(i, 1);
       ov.remove();
       if (!stack.length) document.body.classList.remove('no-scroll');
-      if (entry && !fromPop && !silent) { pendingPops++; history.back(); }
+      if (fromPop) announceSheetPop();
+      else if (entry && !silent) { pendingPops++; announceSheetPop(); history.back(); }
       onClose?.();
     },
   };
@@ -125,7 +127,7 @@ export function closeAllSheets(sameScreen = false) {
   const n = stack.length;
   if (!n) return;
   [...stack].reverse().forEach((s) => s.close({ silent: true }));
-  if (sameScreen) { pendingPops++; history.go(-n); }
+  if (sameScreen) { pendingPops++; announceSheetPop(); history.go(-n); }
 }
 addEventListener('popstate', (e) => {
   if (pendingPops > 0) { pendingPops--; return; }

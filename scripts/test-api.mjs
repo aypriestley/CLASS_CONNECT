@@ -174,6 +174,8 @@ assert.match(chatUiSource,/still inside the tap/,'Sending clears the box immedia
 assert.match(readFileSync('js/core/router.js','utf8'),/export function back\(/,'Back arrows use the in-app navigation trail');
 assert.match(readFileSync('js/core/router.js','utf8'),/here\(\) !== '\/home'/,'Phone Back normalizes nested screens to Home');
 assert.match(readFileSync('js/core/ui.js','utf8'),/popstate/,'The phone Back button closes open sheets');
+assert.match(readFileSync('js/core/ui.js','utf8'),/cc-sheet-history-pop/,'Sheet history consumption is announced to the router');
+assert.match(readFileSync('js/core/router.js','utf8'),/sheetPops/,'Router ignores popstates already consumed by sheets');
 assert.match(readFileSync('sw.js','utf8'),/chat-persistence\.js/,'Service worker caches the chat persistence module');
 assert.match(readFileSync('js/core/dmstate.js','utf8'),/unreadChatCount/,'Chat badges include numeric unread message counts');
 assert.match(readFileSync('js/core/storage.js','utf8'),/chatRead/,'Chat read stamps survive normalization and sync');
