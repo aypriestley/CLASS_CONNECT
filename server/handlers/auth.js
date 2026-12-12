@@ -40,8 +40,8 @@ function makeDirectory(accounts, currentUser = null) {
 async function hashPassword(password,salt=randomBytes(16).toString('hex')) { const key=await scrypt(password,salt,64); return {salt,passwordHash:Buffer.from(key).toString('hex')}; }
 async function handler(req,res) {
  if(req.method==='GET') { try { const token=readToken(req); const {accounts}=await readDb(); const user=token?accounts.find(a=>a.id===token.id):null; return send(res,200,{user:user?publicUser(user):null,directory:makeDirectory(accounts,user)}); } catch(e){return send(res,503,{error:e.message});} }
- if(!guard(req,res,{max:12}))return;
  let input; try{input=await readJson(req,20000)}catch(e){return send(res,400,{error:e.message})}
+ if(!guard(req,res,{max:12,skipRateLimit:String(input.action||'')==='logout'}))return;
  const action=String(input.action||'');
  try {
   if(action==='logout'){clearCookie(res);return send(res,200,{ok:true});}
