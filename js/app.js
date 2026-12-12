@@ -4,7 +4,6 @@ import { shell } from './core/shell.js';
 import { ic } from './core/icons.js';
 import { header, empty, registerActions, toast, closeAllSheets } from './core/ui.js';
 import './core/events.js';
-import { stopAllVoice } from './core/voice.js';
 import { S, me, isLeader, isPending, can, communityOf } from './core/store.js';
 import { clearBlobCache, loadState, startAutosave } from './core/storage.js';
 import { initTheme } from './core/theme.js';
@@ -81,7 +80,6 @@ function guard(path, route) {
 }
 
 function render() {
-  stopAllVoice();
   closeAllSheets();
   const path = here();
   const m = match(path);

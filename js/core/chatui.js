@@ -1,29 +1,11 @@
 // Shared messaging engine used by General Chat, private class-rep messages and the leaders lounge.
-// Text + voice notes (+ PDF where enabled). No stickers, images or video, by design.
+// Text messages (+ PDF where enabled). No audio, stickers, images or video.
 import { ic } from './icons.js';
-import { esc, fmtTime, dayLabel, fmtDur, pickPdf, hash, uid } from './util.js';
-import { putBlob, cacheUrl, blobUrl } from './storage.js';
+import { esc, fmtTime, dayLabel, pickPdf } from './util.js';
 import { avatar, pdfChip, registerAtts, openSheet, openForm, toast, skeleton, empty, pdfNote, richText, isVip, vipUserClass, usernameHTML } from './ui.js';
-import { Recorder, toggleVoice, stopAllVoice } from './voice.js';
 import { S } from './store.js';
 
-const BARS = 26;
-const bars = (id) => Array.from({ length: BARS }, (_, i) => `<i style="height:${22 + (hash(id + i) % 72)}%"></i>`).join('');
-const preview = (m) => (m.deleted ? 'Message removed' : m.type === 'voice' ? 'Voice note ' + fmtDur(m.dur) : m.type === 'pdf' ? 'PDF: ' + m.file.name : m.text);
-
-const vnHTML = (m) => `<div class="vn" data-vn="${m.id}">
-  <button type="button" class="vn-btn" data-c="vn" data-id="${m.id}" aria-label="Play voice note">${ic('play', 16)}</button>
-  <div class="vn-bars">${bars(m.id)}</div><span class="vn-d">${fmtDur(m.dur)}</span></div>
-  ${m.proto ? '<div class="vn proto" style="min-width:0"><span class="proto">Voice note · microphone unavailable, no audio recorded</span></div>' : ''}`;
-
-function setVn(id, playing, p) {
-  document.querySelectorAll(`[data-vn="${id}"]`).forEach((box) => {
-    const b = box.querySelector('.vn-btn');
-    if (b) b.innerHTML = ic(playing ? 'pause' : 'play', 16);
-    const bs = [...box.querySelectorAll('.vn-bars i')];
-    bs.forEach((x, i) => x.classList.toggle('on', playing && i < Math.round(p * bs.length)));
-  });
-}
+const preview = (m) => (m.deleted ? 'Message removed' : m.type === 'voice' ? 'Voice notes are no longer supported' : m.type === 'pdf' ? 'PDF: ' + m.file.name : m.text);
 
 export function chatHTML({ head = '', banner = '' }) {
   return `<section class="chat" data-chat>${head}${banner}<div data-pins></div><div class="chat-body" data-body></div><div class="composer" data-composer></div></section>`;
@@ -57,7 +39,7 @@ export function mountChat(root, cfg) {
     if (m.file) registerAtts([m.file]);
     const q = m.replyTo && all.find((x) => x.id === m.replyTo);
     const quote = q ? `<div class="reply-q"><b>${esc(cfg.who(q).name)}</b><span>${esc(preview(q))}</span></div>` : '';
-    const content = m.type === 'voice' ? vnHTML(m) : m.type === 'pdf' ? pdfChip(m.file) : `<div class="b-text">${richText(m.text)}</div>`;
+    const content = m.type === 'voice' ? '<div class="b-text">Voice notes are no longer supported. Please resend as text.</div>' : m.type === 'pdf' ? pdfChip(m.file) : `<div class="b-text">${richText(m.text)}</div>`;
     const readAt = typeof cfg.readAt === 'function' ? Number(cfg.readAt() || 0) : 0;
     const receipt = w.mine && readAt > Number(m.ts || 0) ? '<span class="read-receipt" aria-label="Seen">Seen</span>' : '';
     const senderUser = w.user || (m.senderId ? S.users.find((u) => u.id === m.senderId) : null) || { username: w.name || 'Member' };
@@ -106,30 +88,9 @@ export function mountChat(root, cfg) {
 
   /* ---------- composer ---------- */
   const sendMode = () => st.text.trim() || st.atts.length;
-  const sendBtn = () => (sendMode()
-    ? `<button type="button" class="send-btn" data-c="send" aria-label="Send message" ${st.sending ? 'disabled aria-busy="true"' : ''}>${ic('send', 20)}</button>`
-    : cfg.allowVoice === false ? `<button type="button" class="send-btn" data-c="send" disabled aria-label="Send message" >${ic('send', 20)}</button>`
-      : `<button type="button" class="send-btn mic" data-c="mic" aria-label="Record voice note">${ic('mic', 20)}</button>`);
+  const sendBtn = () => `<button type="button" class="send-btn" data-c="send" aria-label="Send message" ${!sendMode() || st.sending ? 'disabled' : ''} ${st.sending ? 'aria-busy="true"' : ''}>${ic('send', 20)}</button>`;
 
   const drawComposer = () => {
-    if (st.recState === 'recording') {
-      const r = st.rec;
-      comp.innerHTML = `<div class="recorder ${r.paused ? 'paused' : ''}"><span class="rec-dot"></span><span class="rec-time" data-rt>${fmtDur(r.elapsed)}</span>
-        <div class="rec-wave">${Array.from({ length: 30 }, (_, i) => `<i style="animation-delay:${(i % 7) * 0.09}s"></i>`).join('')}</div>
-        <button type="button" class="icon-btn sm" data-c="rec-pause" aria-label="${r.paused ? 'Resume' : 'Pause'} recording">${ic(r.paused ? 'play' : 'pause', 18)}</button>
-        <button type="button" class="icon-btn sm danger" data-c="rec-cancel" aria-label="Cancel recording">${ic('trash', 18)}</button>
-        <button type="button" class="send-btn" data-c="rec-stop" aria-label="Finish recording">${ic('stop', 18)}</button></div>
-        <div class="rec-note">${r.paused ? 'Paused · tap play to resume' : r.real ? 'Recording from your microphone' : r.error ? 'Prototype recorder: microphone unavailable, no audio is captured' : 'Starting…'}</div>`;
-      return;
-    }
-    if (st.recState === 'review') {
-      const d = st.draft;
-      comp.innerHTML = `<div class="recorder"><div class="vn" data-vn="draft" style="flex:1"><button type="button" class="vn-btn" data-c="rev-play" aria-label="Play preview">${ic('play', 16)}</button><div class="vn-bars">${bars('draft' + d.dur)}</div><span class="vn-d">${fmtDur(d.dur)}</span></div>
-        <button type="button" class="icon-btn sm danger" data-c="rec-cancel" aria-label="Discard voice note">${ic('trash', 18)}</button>
-        <button type="button" class="send-btn" data-c="rec-send" aria-label="Send voice note">${ic('send', 20)}</button></div>
-        <div class="rec-note">${d.real ? 'Preview your voice note, then send or discard.' : 'Prototype voice note: nothing was recorded, only the timing.'}</div>`;
-      return;
-    }
     const replyBar = st.reply ? `<div class="reply-bar"><div class="grow"><b>Replying to ${esc(cfg.who(st.reply).name)}</b><span>${esc(preview(st.reply))}</span></div><button type="button" class="icon-btn sm" data-c="reply-x" aria-label="Cancel reply">${ic('close', 16)}</button></div>` : '';
     const ghostNote = st.ghost && cfg.allowGhost ? `<div class="ghost-note">${ic('ghost', 20)}<div><b>Ghost Mode is on</b><br><small>You appear as ${esc(cfg.ghostName())}. Leaders with permission can identify you.</small></div></div>` : '';
     const att = st.atts.length ? `<div class="attach-bar stack">${st.atts.map((a) => pdfChip(a, { removable: true })).join('')}</div>` : '';
@@ -183,13 +144,8 @@ export function mountChat(root, cfg) {
     if (!t) return;
     const c = t.dataset.c;
     if (c === 'bubble') {
-      if (e.target.closest('.pdf-open,[data-c="vn"]')) return;
+      if (e.target.closest('.pdf-open')) return;
       return openMenu(t.dataset.id);
-    }
-    if (c === 'vn') {
-      const m = cfg.getMessages().find((x) => x.id === t.dataset.id);
-      if (m) { const url = m.hasAudio ? await blobUrl('voice:' + m.id) : null; toggleVoice(m.id, url, m.dur, { set: (p, x) => setVn(m.id, p, x) }); }
-      return;
     }
     if (c === 'pins') {
       const p = pinned();
@@ -208,54 +164,11 @@ export function mountChat(root, cfg) {
       st.atts.push(r.file);
       return drawComposer();
     }
-    if (c === 'mic') return startRec();
-    if (c === 'rec-pause') { st.rec.paused ? st.rec.resume() : st.rec.pause(); return drawComposer(); }
-    if (c === 'rec-cancel') { cancelRec(); return toast('Voice note discarded.'); }
-    if (c === 'rec-stop') {
-      const r = st.rec;
-      const out = await r.stop();
-      st.rec = null;
-      if (out.dur < 1.2 && out.real) { st.recState = 'idle'; drawComposer(); return toast('Voice note too short.', 'err'); }
-      st.draft = out; st.recState = 'review'; return drawComposer();
-    }
-    if (c === 'rev-play') return toggleVoice('draft', st.draft.url, st.draft.dur, { set: (p, x) => setVn('draft', p, x) });
-    if (c === 'rec-send') {
-      stopAllVoice();
-      const d = st.draft;
-      const id = d.messageId || (d.messageId = uid('m'));
-      if (d.blob) {
-        try { await putBlob('voice:' + id, d.blob, { name: 'voice-note.' + ((d.blob.type || '').includes('ogg') ? 'ogg' : (d.blob.type || '').includes('mp4') ? 'm4a' : 'webm'), visibility: cfg.fileVisibility || 'community', threadUser: cfg.fileThreadUser, groupId: cfg.fileGroupId }); cacheUrl('voice:' + id, d.url); }
-        catch (error) { st.recState = 'review'; drawComposer(); return toast(`${error.message || 'Voice note upload failed.'} Your recording is still here; try again.`, 'err'); }
-      }
-      try {
-        await cfg.onSend({ id, type: 'voice', dur: Math.round(d.dur), hasAudio: !!d.blob, proto: !d.real, replyTo: st.reply?.id || null, ghost: st.ghost && !!cfg.allowGhost });
-      } catch (error) {
-        toast(error?.message || 'Your voice note could not be sent. Please try again.', 'err');
-        return;
-      }
-      st.draft = null; st.recState = 'idle'; st.reply = null;
-      drawComposer(); refresh(true);
-    }
   });
   el.addEventListener('click', (e) => {
     const rm = e.target.closest('.attach-bar [data-a="remove-att"]');
     if (rm) { e.stopPropagation(); st.atts = st.atts.filter((a) => a.id !== rm.dataset.id); drawComposer(); }
   }, true);
-
-  async function startRec() {
-    st.rec = new Recorder();
-    st.recState = 'recording';
-    st.rec.onTick = (s) => { const n = comp.querySelector('[data-rt]'); if (n) n.textContent = fmtDur(s); };
-    drawComposer();
-    await st.rec.start();
-    if (st.recState === 'recording') drawComposer();
-    else st.rec?.cancel();
-  }
-  function cancelRec() {
-    st.rec?.cancel(); stopAllVoice();
-    st.rec = null; st.draft = null; st.recState = 'idle';
-    drawComposer();
-  }
 
   /* ---------- message menu ---------- */
   function openMenu(id) {

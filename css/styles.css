@@ -534,25 +534,6 @@ button.tile{font:inherit;font-weight:650;font-size:13px}
 .reply-bar{display:flex;align-items:center;gap:10px;background:var(--t-coral-bg);border-left:3px solid var(--orange);padding:6px 6px 6px 11px;border-radius:12px;margin-bottom:8px;font-size:13px}
 .reply-bar span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-2)}
 .attach-bar{margin-bottom:8px}
-.recorder{display:flex;align-items:center;gap:8px;background:var(--t-coral-bg);border:1px solid var(--orange-100);border-radius:28px;padding:6px 8px 6px 16px}
-.rec-dot{width:11px;height:11px;border-radius:50%;background:var(--danger-solid);animation:blink 1s infinite;flex:none}
-.recorder.paused .rec-dot{animation:none;background:var(--muted)}
-@keyframes blink{50%{opacity:.25}}
-.rec-time{font-variant-numeric:tabular-nums;font-weight:700;min-width:48px}
-.rec-wave{flex:1;display:flex;align-items:center;gap:2px;height:28px;min-width:0;overflow:hidden}
-.rec-wave i{width:3px;border-radius:2px;background:var(--orange);flex:none;height:30%}
-.recorder.paused .rec-wave i{animation:none!important;background:var(--bars)}
-.recorder:not(.paused) .rec-wave i{animation:wave .9s ease-in-out infinite}
-@keyframes wave{50%{height:95%}}
-.rec-note{font-size:11.5px;color:var(--muted);text-align:center;margin-top:6px}
-.vn{display:flex;align-items:center;gap:10px;min-width:190px}
-.vn-btn{width:40px;height:40px;border-radius:50%;border:0;background:var(--teal);color:#fff;display:grid;place-items:center;flex:none;box-shadow:0 6px 14px -6px rgba(11,92,97,.8)}
-:root[data-theme="dark"] .vn-btn{background:#17999f;color:#041a1c}
-.vn-bars{flex:1;display:flex;align-items:center;gap:2px;height:30px;cursor:pointer}
-.vn-bars i{flex:1;max-width:4px;border-radius:2px;background:var(--bars)}
-.vn-bars i.on{background:var(--teal-600)}
-.vn-d{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:34px;text-align:right}
-.vn .proto{font-size:10px;color:var(--muted)}
 .chat-loading{padding:18px}
 .scroll-down{position:absolute;right:14px;bottom:86px}
 
@@ -828,7 +809,6 @@ button.tile{font:inherit;font-weight:650;font-size:13px}
 
 .card>.row{flex-wrap:wrap}
 .card>.row>.grow{flex:1 1 200px}
-:root[data-theme="dark"] .send-btn.mic{background:linear-gradient(180deg,#ff8a4a,#f26b1d);color:#1c0b00}
 
 /* VIP is a whole-app visual treatment; the leader gem remains an independent role marker. */
 .shell.vip-experience{--vip-page:var(--vip-fill);background:var(--vip-page);isolation:isolate}

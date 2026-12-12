@@ -28,6 +28,9 @@ const rejectedMessages=[];
 await assert.rejects(appendMessageAndPersist(rejectedMessages,{id:'rejected-message'},async()=>false,'Save failed'),/Save failed/);
 assert.deepEqual(rejectedMessages,[],'A failed save removes the optimistic message so the composer can retry');
 const chatSource=readFileSync('js/views/chat.js','utf8');
+const chatUiSource=readFileSync('js/core/chatui.js','utf8');
+assert.doesNotMatch(chatUiSource,/Recorder|toggleVoice|data-c=\"mic\"|aria-label=\"Play voice note\"/,'Chat UI no longer exposes audio recording or playback');
+assert.doesNotMatch(chatSource,/allowVoice:\s*true/,'No chat screen enables voice sending');
 for(const expression of [/appendMessageAndPersist\(d\.chat/,/appendMessageAndPersist\(g\.messages/,/appendMessageAndPersist\(d\.leaderChat/])assert.match(chatSource,expression,'Every shared chat type persists messages before reporting success');
 const authSource=readFileSync('js/core/auth.js','utf8');
 const signOutSource=authSource.slice(authSource.indexOf('export async function signOutAccount()'));
@@ -39,7 +42,7 @@ assert.equal(response.statusCode,200,'Catch-all routes the existing /api/config 
 assert.equal(JSON.parse(response.body).provider,'supabase');
 const {VIP_PLANS}=await import('../server/handlers/_vip.js');
 assert.equal(VIP_PLANS.monthly.amount,100000);assert.equal(VIP_PLANS.yearly.amount,1000000);
-const studentId='11111111111111111111111111111111', leaderId='22222222222222222222222222222222', otherId='33333333333333333333333333333333';
+const studentId='11111111-1111-4111-8111-111111111111', leaderId='22222222-2222-4222-8222-222222222222', otherId='33333333-3333-4333-8333-333333333333';
 const student={id:studentId,role:'student',status:'active',communityId:'community-1'};
 const leader={id:leaderId,role:'leader',status:'active',communityId:'community-1',perms:{inbox:true}};
 const oldMessage={id:'m1',senderId:studentId,ts:1,type:'text',text:'Hello'};
@@ -49,6 +52,7 @@ assert.deepEqual(visibleClassData(student,original).leaderChat,[],'Students cann
 assert.equal(Object.keys(visibleClassData(leader,original).dms).length,2,'Inbox-authorized leaders can read community DM threads');
 const ownMessage={id:'m3',senderId:studentId,ts:3,type:'text',text:'Saved'};
 enforceDmWriteAccess(student,'community-1',original,{dms:{[studentId]:[oldMessage,ownMessage]}},[student,leader]);
+assert.throws(()=>enforceDmWriteAccess(student,'community-1',original,{dms:{'not-a-user-id':[{id:'m6',senderId:studentId,ts:6,type:'text',text:'Invalid'}]}},[student,leader]),/Invalid private-message conversation/);
 assert.throws(()=>enforceDmWriteAccess(student,'community-1',original,{dms:{[otherId]:[{id:'m4',senderId:studentId,ts:4,type:'text',text:'Forged'}]}},[student,leader]),/cannot read or change/i);
 assert.deepEqual(preservePrivateData(student,original,{dms:{[studentId]:[oldMessage,ownMessage]}}).dms[otherId],original.dms[otherId],'Student saves preserve every other private thread');
 const leaderMessage={id:'m5',senderId:leaderId,ts:5,type:'text',text:'Reply'};

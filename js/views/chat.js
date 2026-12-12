@@ -20,7 +20,7 @@ const canSee = (g, u = me()) => !!u && (isLeader(u) || g.members === 'all' || (g
 function mentions(m, list, c, route, audience = () => true) {
   const u = me(); const ids = new Map();
   const who = m.ghost ? 'Someone' : u.username;
-  const body = m.type === 'voice' ? 'sent a voice note' : (m.text || '').slice(0, 90);
+  const body = m.type === 'voice' ? 'sent a message' : (m.text || '').slice(0, 90);
   const re = /@([A-Za-z0-9]{2,20})/g; let x;
   while ((x = re.exec(m.text || ''))) {
     const t = S.users.find((v) => v.communityId === c.id && v.status === 'active' && v.username.toLowerCase() === x[1].toLowerCase());
@@ -39,7 +39,7 @@ export const chat = {
     const c = communityOf();
     const head = `<div class="chat-head"><a class="icon-btn" href="#/chat" aria-label="All chats">${ic('back')}</a>${logoAvatar(40)}<div class="t"><b>${esc(communityName(c))}</b><small>${membersOf(c.id).length} members · General Chat</small></div>
       <button class="icon-btn" data-a="chat-info" aria-label="About this chat">${ic('info', 22)}</button></div>`;
-    const banner = `<div class="banner" style="margin:0;border-radius:0;font-size:12.5px;padding:8px 14px">${ic('lock', 16)}<span>Text and voice notes only. ${c.features.ghost ? 'Everyone can use Ghost Mode to post anonymously.' : ''}</span></div>`;
+    const banner = `<div class="banner" style="margin:0;border-radius:0;font-size:12.5px;padding:8px 14px">${ic('lock', 16)}<span>Text messages only. ${c.features.ghost ? 'Everyone can use Ghost Mode to post anonymously.' : ''}</span></div>`;
     return chatHTML({ head, banner });
   },
   mount(root) {
@@ -52,7 +52,7 @@ export const chat = {
       getMessages: () => d.chat,
       emptyTitle: 'No messages yet',
       emptyText: 'Be the first to say hello to your class.',
-      allowVoice: true, allowPdf: false, allowGhost: !!c.features.ghost,
+      allowVoice: false, allowPdf: false, allowGhost: !!c.features.ghost,
       fileVisibility: 'community',
       showFlags: can('moderation'),
       canPin: () => can('moderation'),
@@ -107,7 +107,7 @@ export function identify(m, refresh) {
   const sender = userById(m.senderId);
   const s = openSheet(`<div class="sheet-h"><h3>Identify Ghost Mode sender</h3><button class="icon-btn" data-sheet-close aria-label="Close">${ic('close')}</button></div>
     <div class="banner or">${ic('lock', 20)}<span>Only leaders with this permission can see this. It is recorded in the moderation log, and it must never be shared with other students.</span></div>
-    <div class="card flat"><p class="muted" style="font-size:13px">${esc(anonLabel(m.senderId, communityOf().id))} wrote:</p><p style="margin-top:4px">${esc(m.type === 'voice' ? 'Voice note' : m.text)}</p></div>
+    <div class="card flat"><p class="muted" style="font-size:13px">${esc(anonLabel(m.senderId, communityOf().id))} wrote:</p><p style="margin-top:4px">${esc(m.type === 'voice' ? 'Voice note is no longer supported' : m.text)}</p></div>
     <div class="sheet-actions"><button class="btn ghost" data-sheet-close>Cancel</button><button class="btn primary" data-reveal>Reveal identity</button></div>`);
   s.el.querySelector('[data-reveal]').onclick = () => {
     if (!d.ghostLog.some((g) => g.mid === m.id && g.by === u.id)) d.ghostLog.push({ mid: m.id, by: u.id, ts: Date.now() });
@@ -124,7 +124,7 @@ registerActions({
     const c = communityOf();
     openSheet(`<div class="sheet-h"><h3>${esc(communityName(c))}</h3><button class="icon-btn" data-sheet-close aria-label="Close">${ic('close')}</button></div>
     <div class="kv"><span>School</span><span>${esc(c.school)}</span></div><div class="kv"><span>Members</span><span>${membersOf(c.id).length}</span></div>
-    <div class="kv"><span>Allowed content</span><span>Text and voice notes</span></div>
+    <div class="kv"><span>Allowed content</span><span>Text messages</span></div>
     <div class="kv"><span>Ghost Mode</span><span>${c.features.ghost ? 'Enabled' : 'Disabled'}</span></div>
     <p class="muted" style="font-size:13px;margin-top:10px">Stickers, images and videos are not supported anywhere in CLASS CONNECT. Send PDFs privately to your class representative.</p>
     <div class="sheet-actions"><button class="btn primary" data-sheet-close>Close</button></div>`);
@@ -164,7 +164,7 @@ export const contactRep = {
       getMessages: thread,
       emptyTitle: 'Start a private conversation',
       emptyText: `Message ${rep.username} about dues, documents or anything personal. You can attach PDF files.`,
-      allowVoice: true, allowPdf: true, allowGhost: false, tagOnReply: false,
+      allowVoice: false, allowPdf: true, allowGhost: false, tagOnReply: false,
       fileVisibility: 'dm', fileThreadUser: rep.id,
       placeholder: 'Message your representative…',
       presenceTargetId: rep.id, presenceTargetName: rep.username,
@@ -178,7 +178,7 @@ export const contactRep = {
         await appendMessageAndPersist(messages, message, saveState, 'Your message is still not saved. Check your connection and try again.');
         markRead(u.id, 'student');
         notify(S.users.filter((x) => x.communityId === u.communityId && x.role === 'leader' && x.status === 'active' && (x.founding || x.perms?.inbox)).map((x) => x.id),
-          { type: 'dm', title: 'New private message', body: `${u.username} sent ${p.type === 'pdf' ? 'a PDF' : p.type === 'voice' ? 'a voice note' : 'a message'}`, route: '/leader/inbox/' + u.id });
+          { type: 'dm', title: 'New private message', body: `${u.username} sent ${p.type === 'pdf' ? 'a PDF' : 'a message'}`, route: '/leader/inbox/' + u.id });
         void saveState();
       },
       onAction: () => {},
@@ -187,7 +187,7 @@ export const contactRep = {
 };
 
 /* ============ Leader inbox ============ */
-const lastPreview = (m) => (m.type === 'voice' ? 'Voice note' : m.type === 'pdf' ? 'PDF: ' + m.file.name : m.text);
+const lastPreview = (m) => (m.type === 'voice' ? 'Voice note is no longer supported' : m.type === 'pdf' ? 'PDF: ' + m.file.name : m.text);
 
 export const inbox = {
   perm: 'inbox',
@@ -201,7 +201,7 @@ export const inbox = {
       }).join('')}</div>`
       : empty({ icon: 'inbox', title: 'Inbox is empty', text: 'Private messages from students in your class will appear here.' });
     return `${header({ title: 'Direct message inbox', sub: 'Private messages from students', actions: `<button class="btn orange sm" data-a="inbox-new">${ic('plus', 16)} New message</button>` })}
-    <div class="banner">${ic('lock', 20)}<span>Private to leaders with inbox permission. Students can send text, voice notes and PDFs.</span></div>${body}`;
+    <div class="banner">${ic('lock', 20)}<span>Private to leaders with inbox permission. Students can send text and PDFs.</span></div>${body}`;
   },
 };
 
@@ -223,7 +223,7 @@ export const inboxThread = {
       key: 'inbox:' + id,
       getMessages: () => (d.dms[id] ||= []),
       emptyTitle: 'No messages', emptyText: 'Nothing here yet.',
-      allowVoice: true, allowPdf: true, allowGhost: false, tagOnReply: false,
+      allowVoice: false, allowPdf: true, allowGhost: false, tagOnReply: false,
       fileVisibility: 'dm', fileThreadUser: id,
       placeholder: `Reply to ${s.username}…`,
       presenceTargetId: s.id, presenceTargetName: s.username,
@@ -236,7 +236,7 @@ export const inboxThread = {
         const message = newMsg(p);
         await appendMessageAndPersist(messages, message, saveState, 'Your reply is still not saved. Check your connection and try again.');
         markRead(id, 'leader');
-        notify([id], { type: 'dm', title: 'Message from your class representative', body: p.type === 'pdf' ? 'Sent you a PDF' : p.type === 'voice' ? 'Sent a voice note' : p.text.slice(0, 80), route: '/contact-rep' });
+        notify([id], { type: 'dm', title: 'Message from your class representative', body: p.type === 'pdf' ? 'Sent you a PDF' : p.type === 'voice' ? 'Sent a message' : p.text.slice(0, 80), route: '/contact-rep' });
         void saveState();
       },
       removedText: (m) => (m.removedBy ? 'Removed by the platform manager' : 'This message was deleted'),
@@ -267,7 +267,7 @@ export const lounge = {
       key: 'lounge:' + communityOf().id,
       getMessages: () => d.leaderChat,
       emptyTitle: 'Leaders discussion', emptyText: 'Coordinate decisions, plan announcements and share documents with the other leaders.',
-      allowVoice: true, allowPdf: true, allowGhost: false,
+      allowVoice: false, allowPdf: true, allowGhost: false,
       fileVisibility: 'leaders',
       placeholder: 'Message leaders…',
       who: (m) => { const s = userById(m.senderId); return { mine: m.senderId === u.id, name: s?.username || 'Leader', role: rolePart(s), user: s }; },
@@ -296,7 +296,7 @@ export const moderation = {
       const s = userById(m.senderId);
       const who = m.ghost ? `${anonLabel(m.senderId, c.id)} (Ghost)` : s?.username;
       const rev = d.ghostLog.some((g) => g.mid === m.id && g.by === me().id);
-      return `<div class="li" style="align-items:flex-start"><span class="li-ic ${rep ? 'or' : ''}">${ic(m.ghost ? 'ghost' : 'chat', 20)}</span><span class="li-t"><b>${esc(who)}${rev ? ` <span class="badge dark">${esc(s?.username)}</span>` : ''}${rep ? ` ${badge('Reported', 'or')}` : ''}</b><small>${esc(m.type === 'voice' ? 'Voice note' : m.text)} · ${fmtTime(m.ts)}</small>
+      return `<div class="li" style="align-items:flex-start"><span class="li-ic ${rep ? 'or' : ''}">${ic(m.ghost ? 'ghost' : 'chat', 20)}</span><span class="li-t"><b>${esc(who)}${rev ? ` <span class="badge dark">${esc(s?.username)}</span>` : ''}${rep ? ` ${badge('Reported', 'or')}` : ''}</b><small>${esc(m.type === 'voice' ? 'Voice note is no longer supported' : m.text)} · ${fmtTime(m.ts)}</small>
         <span class="rowbtns">${can('ghost') && m.ghost && !rev ? `<button class="btn outline sm" data-a="mod-identify" data-id="${m.id}">${ic('key', 14)} Identify</button>` : ''}${rep ? `<button class="btn ghost sm" data-a="mod-dismiss" data-id="${m.id}">Dismiss report</button>` : ''}<button class="btn danger-o sm" data-a="mod-remove" data-id="${m.id}">${ic('trash', 14)} Remove</button></span></span></div>`;
     };
     return `${header({ title: 'Chat moderation', sub: 'General Chat · ' + communityName(c), back: '/leader' })}
@@ -329,10 +329,10 @@ export const chatHub = {
   render() {
     const c = communityOf(), d = cdata(), u = me();
     const groups = (d.groups || []).filter((g) => canSee(g, u));
-    const last = (g) => { const m = [...g.messages].reverse().find((x) => !x.deleted); return m ? (m.type === 'voice' ? 'Voice note' : m.text) : g.desc || 'No messages yet'; };
+    const last = (g) => { const m = [...g.messages].reverse().find((x) => !x.deleted); return m ? (m.type === 'voice' ? 'Voice note is no longer supported' : m.text) : g.desc || 'No messages yet'; };
     const lastGen = [...d.chat].reverse().find((x) => !x.deleted);
     return `${header({ title: 'Chats', sub: communityName(c), actions: can('groups') ? `<button class="btn orange sm" data-a="grp-new">${ic('plus', 16)} New group</button>` : '' })}
-    <div class="list"><a class="chat-item" href="#/chat/general">${logoAvatar(46)}<span class="li-t"><b>General Chat</b><small>${lastGen ? esc(lastGen.ghost ? 'Anonymous: ' : '') + esc(lastGen.type === 'voice' ? 'Voice note' : lastGen.text) : 'Everyone in ' + esc(communityName(c))}</small></span>${ic('chevR', 18)}</a>
+    <div class="list"><a class="chat-item" href="#/chat/general">${logoAvatar(46)}<span class="li-t"><b>General Chat</b><small>${lastGen ? esc(lastGen.ghost ? 'Anonymous: ' : '') + esc(lastGen.type === 'voice' ? 'Voice note is no longer supported' : lastGen.text) : 'Everyone in ' + esc(communityName(c))}</small></span>${ic('chevR', 18)}</a>
     ${groups.map((g) => `<a class="chat-item" href="#/chat/g/${g.id}">${avatar(g.name, 46)}<span class="li-t"><b>${esc(g.name)}</b><small>${esc(last(g))}</small></span>${ic('chevR', 18)}</a>`).join('')}</div>
     ${groups.length ? '' : `<p class="muted" style="text-align:center;margin-top:18px;font-size:14px">${can('groups') ? 'Create a group for a study team, project or course.' : 'Groups created by your leaders will appear here.'}</p>`}`;
   },
@@ -356,7 +356,7 @@ export const groupChat = {
       key: 'group:' + id,
       getMessages: () => g.messages,
       emptyTitle: 'No messages yet', emptyText: `Say hello to ${g.name}.`,
-      allowVoice: true, allowPdf: false, allowGhost: false,
+      allowVoice: false, allowPdf: false, allowGhost: false,
       fileVisibility: 'group', fileGroupId: id,
       showFlags: false,
       canPin: () => can('moderation') || can('groups'), me: () => u.id,

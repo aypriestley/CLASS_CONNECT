@@ -67,7 +67,9 @@ export function enforceDmWriteAccess(actor, communityId, previous = {}, incoming
   const accountById = new Map(accounts.map((account) => [account.id, account]));
   for (const [threadId, messages] of Object.entries(incomingDms)) {
     if (!Array.isArray(messages)) throw new Error('Invalid private-message thread.');
-    if (!/^[a-f0-9]{32}$/i.test(threadId)) throw new Error('Invalid private-message conversation.');
+    const standardUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(threadId);
+    const legacyId = /^[a-f0-9]{32}$/i.test(threadId);
+    if (!standardUuid && !legacyId) throw new Error('Invalid private-message conversation.');
     const before = Array.isArray(previousDms[threadId]) ? previousDms[threadId] : [];
     const beforeById = new Map(before.filter((m) => m?.id).map((m) => [m.id, m]));
     const changedExisting = messages.filter((m) => m?.id && beforeById.has(m.id) && JSON.stringify(m) !== JSON.stringify(beforeById.get(m.id)));
