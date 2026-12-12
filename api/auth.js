@@ -30,6 +30,10 @@ function readToken(req) { const raw=String(req.headers.cookie||'').split(';').ma
 function setCookie(res, token) { res.setHeader('set-cookie', `${cookieName}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=34560000`); }
 function clearCookie(res) { res.setHeader('set-cookie', `${cookieName}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`); }
 const publicUser = u => { const {passwordHash, salt, vipPaymentRefs, ...safe}=u; return safe; };
+// One account is exactly one role. The founding administrator (aypriestley) is the only account exempt from this rule.
+const roleName = r => r === 'leader' ? 'Leader' : 'Student';
+const wantedRole = input => input.role === 'leader' ? 'leader' : 'student';
+export const roleLockMessage = (current, wanted) => `This account is already a ${roleName(current)}. One account cannot be both a Student and a Leader, so it cannot register as a ${roleName(wanted)}. Use a different username for a separate ${roleName(wanted)} account.`;
 const normCourse = value => String(value || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
 function makeDirectory(accounts, currentUser = null) {
  const seen = new Map();
@@ -57,7 +61,13 @@ async function handler(req,res) {
    const username=String(input.username||'').trim(); const password=String(input.password||'');
    if(!/^[A-Za-z0-9]{3,20}$/.test(username))return send(res,400,{error:'Username must be 3–20 letters and numbers only.'});
    if(password.length<8 || !/[A-Za-z]/.test(password)||!/[0-9]/.test(password))return send(res,400,{error:'Password must be at least 8 characters and include a letter and a number.'});
-   if(db.accounts.some(a=>a.username.toLowerCase()===username.toLowerCase()))return send(res,409,{error:'That username is already taken.'});
+   const wantRole=wantedRole(input);
+   // Role lock, enforced here on the server: a signed-in Student cannot create a Leader account (and vice versa).
+   const sessionAccount=token?db.accounts.find(a=>a.id===token.id):null;
+   if(sessionAccount&&!sessionAccount.isAdmin&&sessionAccount.role!==wantRole)return send(res,403,{error:roleLockMessage(sessionAccount.role,wantRole)});
+   const existingAccount=db.accounts.find(a=>a.username.toLowerCase()===username.toLowerCase());
+   if(existingAccount&&!existingAccount.isAdmin&&existingAccount.role!==wantRole)return send(res,409,{error:roleLockMessage(existingAccount.role,wantRole)});
+   if(existingAccount)return send(res,409,{error:'That username is already taken.'});
    const wantsAdmin=username.toLowerCase()===ADMIN_USERNAME;
    if(wantsAdmin){
      const configured=env('ADMIN_SETUP_KEY');
@@ -119,7 +129,7 @@ async function handler(req,res) {
    return send(res,200,{user:publicUser(user)});
   }
   if(action==='delete'){db.accounts.splice(index,1);await writeDb(db.accounts,db.sha);clearCookie(res);return send(res,200,{ok:true});}
-  if(action==='update'){const username=String(input.username||'').trim();if(db.accounts[index].isAdmin)return send(res,403,{error:'The administrator username is reserved and cannot be changed.'});if(!/^[A-Za-z0-9]{3,20}$/.test(username))return send(res,400,{error:'Invalid username.'});if(username.toLowerCase()===ADMIN_USERNAME)return send(res,409,{error:'That username is reserved.'});if(db.accounts.some((a,i)=>i!==index&&a.username.toLowerCase()===username.toLowerCase()))return send(res,409,{error:'That username is already taken.'});db.accounts[index].username=username;await writeDb(db.accounts,db.sha);return send(res,200,{user:publicUser(db.accounts[index])});}
+  if(action==='update'){if(input.role!==undefined&&!db.accounts[index].isAdmin&&String(input.role)!==db.accounts[index].role)return send(res,403,{error:'An account role cannot be changed. One account is either a Student or a Leader.'});const username=String(input.username||'').trim();if(db.accounts[index].isAdmin)return send(res,403,{error:'The administrator username is reserved and cannot be changed.'});if(!/^[A-Za-z0-9]{3,20}$/.test(username))return send(res,400,{error:'Invalid username.'});if(username.toLowerCase()===ADMIN_USERNAME)return send(res,409,{error:'That username is reserved.'});if(db.accounts.some((a,i)=>i!==index&&a.username.toLowerCase()===username.toLowerCase()))return send(res,409,{error:'That username is already taken.'});db.accounts[index].username=username;await writeDb(db.accounts,db.sha);return send(res,200,{user:publicUser(db.accounts[index])});}
   return send(res,400,{error:'Unknown account action.'});
  }catch(e){return send(res,503,{error:e.message||'Account service unavailable.'});}
 }

@@ -28,6 +28,19 @@ function enforceMessagePrivileges(actor, previous, next) {
   }
 }
 
+// Leader-only areas. A Student account can never change these, no matter what the browser sends.
+// The founding administrator and approved leaders are not restricted.
+const LEADER_ONLY_KEYS = ['leaderChat', 'announcements'];
+export function enforceLeaderOnlyAreas(actor, previous, next) {
+  const isLeaderActor = actor.isAdmin || (actor.role === 'leader' && actor.status === 'active');
+  if (isLeaderActor) return;
+  for (const key of LEADER_ONLY_KEYS) {
+    if (JSON.stringify(previous?.[key] ?? []) !== JSON.stringify(next?.[key] ?? [])) {
+      throw new Error('Only approved leaders can change leader-only areas. A Student account cannot act as a Leader.');
+    }
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method === 'GET') {
     try {
@@ -53,7 +66,7 @@ export default async function handler(req, res) {
     const current = await readGithubJson(path);
     const expectedSha = String(input.sha || '');
     if ((current.sha || '') !== expectedSha) return send(res, 409, { error: 'Class data changed on another device. Refreshing the latest class data is required.', conflict: true });
-    try { enforceMessagePrivileges(user, current.data?.data || {}, input.data); } catch (error) { return send(res, 403, { error: error.message }); }
+    try { enforceLeaderOnlyAreas(user, current.data?.data || {}, input.data); enforceMessagePrivileges(user, current.data?.data || {}, input.data); } catch (error) { return send(res, 403, { error: error.message }); }
     const notifications = current.data?.notifications && typeof current.data.notifications === 'object' ? current.data.notifications : {};
     notifications[user.id] = input.notifications.slice(0, 500);
     const community = input.community && typeof input.community === 'object' && input.community.id === communityId ? input.community : (current.data?.community || null);

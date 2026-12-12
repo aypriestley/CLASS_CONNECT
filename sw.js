@@ -1,9 +1,11 @@
 // CLASS CONNECT service worker: precaches the complete first-party app shell.
-const VERSION = 'cc-v11-private-presence';
+const VERSION = 'cc-v12-premium-ui';
 const SHELL = [
   '/',
   '/index.html',
   '/css/styles.css',
+  '/fonts/dmsans-var.woff',
+  '/js/views/vip.js',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png',

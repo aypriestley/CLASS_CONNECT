@@ -8,7 +8,7 @@ export function applyTheme() {
   const r = resolved();
   document.documentElement.dataset.theme = r;
   const meta = document.querySelector('meta[name=theme-color]');
-  if (meta) meta.content = r === 'dark' ? '#0b1819' : '#0b5c61';
+  if (meta) meta.content = r === 'dark' ? '#071213' : '#edf3f4';
 }
 export function setMode(m) {
   try { localStorage.setItem(KEY, m); } catch (e) { /* storage blocked: theme still applies for this session */ }
@@ -46,7 +46,7 @@ export function switchTheme(mode, x, y) {
   } else {
     const d = document.createElement('div');
     d.className = 'theme-wipe';
-    d.style.background = next === 'dark' ? '#091415' : '#f1f6f6';
+    d.style.background = next === 'dark' ? '#071213' : '#edf3f4';
     d.style.clipPath = clip[0];
     document.body.appendChild(d);
     d.animate({ clipPath: clip }, { ...opts, duration: 600, fill: 'forwards' }).onfinish = () => {

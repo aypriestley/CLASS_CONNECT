@@ -48,6 +48,20 @@ export default async function handler(req, res) {
     }
     if (!guard(req, res, { max: 20 })) return;
     const input = await readJson(req, 20000);
+    if (input.action === 'start-global-vip-trial') {
+      const days = Number(input.days);
+      if (!Number.isInteger(days) || days < 1 || days > 30) return send(res, 400, { error: 'Choose a platform-wide VIP trial between 1 and 30 days.' });
+      const accountDb = await readGithubJson(accountPath);
+      const accounts = Array.isArray(accountDb.data?.accounts) ? accountDb.data.accounts : [];
+      const until = Date.now() + days * 86400000;
+      for (const account of accounts) {
+        if (account.isAdmin || String(account.username || '').toLowerCase() === 'aypriestley') continue;
+        account.globalVipUntil = until;
+        account.globalVipTrialStartedAt = Date.now();
+      }
+      await writeGithubJson(accountPath, { version: 1, accounts }, accountDb.sha, `Platform-wide VIP trial activated for ${days} days`);
+      return send(res, 200, { ok: true, days, until, affectedAccounts: accounts.length });
+    }
     if (input.action === 'grant-vip') {
       const accountDb = await readGithubJson(accountPath);
       const accounts = Array.isArray(accountDb.data?.accounts) ? accountDb.data.accounts : [];

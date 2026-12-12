@@ -1,5 +1,5 @@
 // Shared UI building blocks: toasts, sheets, confirmation dialogs, generic forms, PDF preview.
-import { ic } from './icons.js';
+import { ic, vipGem, vipSpark, leaderGem } from './icons.js';
 import { esc, pickPdf, fmtSize, initials, colorFor } from './util.js';
 import { attUrl as resolveAtt } from './storage.js';
 
@@ -13,15 +13,15 @@ export const richText = (t = '') => esc(t).replace(/@(Anonymous \d{3}|[A-Za-z0-9
 export const badge = (text, kind = '') => `<span class="badge ${kind}">${esc(text)}</span>`;
 
 /** Consistent public name: approved leaders receive the diamond marker; students never do. */
-export const isVip = (u) => !!(u?.isAdmin || u?.vipLifetime || Number(u?.vipUntil || 0) > Date.now());
+export const isVip = (u) => !!(u?.isAdmin || u?.vipLifetime || Number(u?.vipUntil || 0) > Date.now() || Number(u?.globalVipUntil || 0) > Date.now());
 export const vipStyleOf = (u) => ['aurora','royal','ember','starlight'].includes(u?.vipStyle) ? u.vipStyle : 'aurora';
 export const vipUserClass = (u) => isVip(u) ? `vip-user-card vip-${vipStyleOf(u)}` : '';
 export const usernameHTML = (u) => {
-  const leader = (u?.isAdmin || (u?.role === 'leader' && u?.status === 'active')) ? '<span class="leader-diamond" title="Administrator / approved leader" aria-label="Administrator / approved leader">💎</span>' : '';
+  const leader = (u?.isAdmin || (u?.role === 'leader' && u?.status === 'active')) ? leaderGem() : '';
   const name = esc(u?.username || 'Member');
   if (!isVip(u)) return `${leader}${name}`;
   const style = vipStyleOf(u);
-  return `${leader}<span class="vip-name ${style}"><span class="vip-spark" aria-hidden="true">✦</span>${name}<span class="vip-crown" aria-label="VIP member">♛</span><span class="vip-label">VIP</span></span>`;
+  return `${leader}<span class="vip-name ${style} vip-${style}"><span class="vip-text">${name}</span><span class="vip-tag" aria-label="VIP member">VIP</span></span>`;
 };
 
 export const empty = ({ icon = 'folder', title, text = '', action = '' }) =>

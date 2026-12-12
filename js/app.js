@@ -22,7 +22,9 @@ import { assignments } from './views/assignments.js';
 import * as qa from './views/qa.js';
 import * as nt from './views/account.js';
 import * as ld from './views/leader.js';
+import { vip as vipView } from './views/vip.js';
 
+let paymentNotice = null;
 // Restore the signed-in account from the secure server cookie before rendering routes.
 async function boot() {
   await loadConfig();
@@ -30,8 +32,8 @@ async function boot() {
   await initAuth();
   const paystackReference = new URLSearchParams(location.search).get('reference');
   if (paystackReference && location.search.includes('paystack_callback')) {
-    try { await verifyVipPayment(paystackReference); history.replaceState(null, '', location.pathname); location.hash = '/account'; }
-    catch (error) { history.replaceState(null, '', location.pathname); console.warn('VIP payment verification failed:', error.message); }
+    try { await verifyVipPayment(paystackReference); history.replaceState(null, '', location.pathname); location.hash = '/vip'; paymentNotice = { ok: true, text: 'Payment verified. Your VIP membership is active.' }; }
+    catch (error) { history.replaceState(null, '', location.pathname); location.hash = '/vip'; paymentNotice = { ok: false, text: error.message || 'We could not verify that payment yet. If you were charged, VIP will activate automatically once Paystack confirms it.' }; }
   }
   await loadState(); // loads the shared class records from the private GitHub repository
   initTheme();
@@ -51,7 +53,7 @@ setRoutes([
   ['/announcements', an.announcements, 'member'], ['/announcements/:id', an.announcement, 'member'],
   ['/assignments', assignments, 'member'],
   ['/questions', qa.questions, 'member'], ['/questions/:id', qa.question, 'member'], ['/answers', qa.answers, 'member'], ['/answers/:id', qa.answerPage, 'member'],
-  ['/notifications', nt.notifications, 'member'], ['/account', nt.account, 'member'],
+  ['/notifications', nt.notifications, 'member'], ['/account', nt.account, 'member'], ['/vip', vipView, 'member'],
   ['/leader', ld.dashboard, 'leader'], ['/leader/platform', ld.platformAdmin, 'leader'], ['/leader/applications', ld.applications, 'leader'], ['/leader/members', ld.members, 'leader'], ['/leader/team', ld.team, 'leader'],
   ['/leader/settings', ld.settings, 'leader'], ['/leader/inbox', msg.inbox, 'leader'], ['/leader/inbox/:id', msg.inboxThread, 'leader'],
   ['/leader/lounge', msg.lounge, 'leader'], ['/leader/moderation', msg.moderation, 'leader'],
@@ -102,7 +104,7 @@ function render() {
 
 registerActions({ 'exit-example': () => { exitExample(); go('/', { replace: true }); },
   locked: () => toast("You don't have permission for that. Ask the Founding Leader.", 'err') });
-boot().then(() => start((rerender) => render.call(null, rerender))).catch((error) => {
+boot().then(() => { start((rerender) => render.call(null, rerender)); if (paymentNotice) toast(paymentNotice.text, paymentNotice.ok ? 'ok' : 'err'); }).catch((error) => {
   const node = document.getElementById('app');
   if (node) node.innerHTML = `<div class="plain"><div class="plain-in"><h1 class="page-t">CLASS CONNECT could not start</h1><p class="page-s">${String(error?.message || 'A startup error occurred.').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</p></div></div>`;
 });

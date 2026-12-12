@@ -39,7 +39,7 @@ check(/vipUntil/.test(vipLib)&&/writeGithubJson/.test(vipLib)&&/activateVerified
 check(existsSync('api/paystack-webhook.js')&&/bodyParser: false/.test(webhook)&&/x-paystack-signature/.test(webhook)&&/createHmac\('sha512'/.test(webhook)&&/verifyPaystackReference/.test(webhook),'Paystack webhook verifies the raw-body signature and independently verifies successful transactions');
 check(/api\/paystack-webhook/.test(readFileSync('README.md','utf8'))&&/charge.success/.test(readFileSync('README.md','utf8')),'Paystack webhook setup URL and event are documented');
 check(/data-a="vip-buy"/.test(accountView)&&/data-change="vip-style"/.test(accountView),'Account page includes Paystack VIP checkout and selectable VIP styles');
-check(/isVip/.test(uiCore)&&/vip-name/.test(uiCore)&&/vip-spark/.test(uiCore),'VIP username effects are visible wherever usernames are rendered');
+check(/isVip/.test(uiCore)&&/vip-name/.test(uiCore)&&/vip-spark/.test(readFileSync('js/core/icons.js','utf8')),'VIP username effects are visible wherever usernames are rendered');
 check(/data-admin-remove-course/.test(readFileSync('js/views/leader.js','utf8'))&&/data-admin-inspect-community/.test(readFileSync('js/views/leader.js','utf8'))&&/remove-community/.test(platformApi)&&/actor\?\.isAdmin/.test(platformApi),'Platform administrator can inspect all community activity and remove invalid courses or communities');
 check(/user\.isAdmin/.test(dataApi)&&/enforceMessagePrivileges/.test(dataApi),'Platform administrator has cross-community access and VIP message privileges are checked server-side');
 check(/A-Za-z0-9\]\{3,20\}/.test(auth)&&/A-Za-z0-9\]\{3,20\}/.test(ui),'Usernames accept letters and numbers only');

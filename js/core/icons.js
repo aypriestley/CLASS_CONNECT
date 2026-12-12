@@ -60,10 +60,22 @@ const P = {
   phone: '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   smile: '<circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/>',
+  'message-square': '<path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>',
+  sparkle: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 17v4M17 19h4"/>',
+  gem: '<path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20M9 3l-2 6 5 12M15 3l2 6-5 12"/>',
+  card: '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/>',
+  palette: '<path d="M12 3a9 9 0 1 0 0 18c1.2 0 2-.8 2-1.8 0-.5-.2-.9-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><path d="M7.5 11h.01M10 7.5h.01M14.5 7.5h.01"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 8l9 6 9-6"/>',
+  'check-circle': '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',
+  'eye-off': '<path d="M3 3l18 18"/><path d="M10.6 5.1A9.7 9.7 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 3.9M6.6 6.6C3.7 8.4 2 12 2 12s4 7 10 7a9.6 9.6 0 0 0 4.4-1.1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14.9-3M4 5v4h4"/><path d="M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4"/>',
+  pencil: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  zap: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
 };
 
 export const ic = (name, size = 20, cls = '') =>
-  `<svg class="ic ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
+  `<svg class="ic ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
 
 /** The CC mark: two interlocking Cs (teal + orange) under a graduation cap. Same mark everywhere. */
 export const logoMark = (size = 40) =>
@@ -82,3 +94,13 @@ export const logoFull = (size = 36, light = false) =>
 /** Platform avatar: the CC mark on a white tile, used as app/community identity. */
 export const logoAvatar = (size = 40) =>
   `<span class="avatar-cc" style="width:${size}px;height:${size}px">${logoMark(Math.round(size * 0.74))}</span>`;
+
+/** VIP insignia: a faceted gem whose colours come from the member's chosen look (CSS variables on the nearest .vip-* element). */
+export const vipGem = (size = 15) =>
+  `<svg class="vip-gem" width="${size}" height="${size}" viewBox="0 0 20 20" role="img" aria-label="VIP member"><path class="g1" d="M3.2 7.4L6.4 2.8l3.6 4.6z"/><path class="g2" d="M6.4 2.8h7.2L10 7.4z"/><path class="g3" d="M13.6 2.8l3.2 4.6H10z"/><path class="g4" d="M3.2 7.4H10v10.2z"/><path class="g5" d="M10 7.4h6.8L10 17.6z"/><path class="gs" d="M7.3 4.2l1.1-.9.6 1.2z"/></svg>`;
+/** Soft four-point sparkle used as a decorative flourish. */
+export const vipSpark = () =>
+  `<svg class="vip-spark" viewBox="0 0 12 12" aria-hidden="true"><path fill="currentColor" d="M6 0l1.3 4.7L12 6 7.3 7.3 6 12 4.7 7.3 0 6l4.7-1.3z"/></svg>`;
+/** Approved-leader / administrator marker: a cut sky-blue diamond (replaces the old emoji). */
+export const leaderGem = () =>
+  `<span class="leader-diamond" title="Administrator / approved leader" aria-label="Administrator / approved leader"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="#7cc8f0" d="M3.2 7.4L6.4 2.8l3.6 4.6z"/><path fill="#bfe6fa" d="M6.4 2.8h7.2L10 7.4z"/><path fill="#4aa8de" d="M13.6 2.8l3.2 4.6H10z"/><path fill="#2f8cc4" d="M3.2 7.4H10v10.2z"/><path fill="#1f74ad" d="M10 7.4h6.8L10 17.6z"/></svg></span>`;

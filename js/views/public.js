@@ -1,5 +1,5 @@
 // Public screens: landing, account type, registration (student + leader), login, application status, school directory.
-import { ic, logoFull, logoMark } from '../core/icons.js';
+import { ic, logoFull, logoMark, vipGem } from '../core/icons.js';
 import { esc, ago } from '../core/util.js';
 import { go, rerender } from '../core/router.js';
 import { registerActions, fieldErr, confirmDialog, toast } from '../core/ui.js';
@@ -19,7 +19,14 @@ const top = (back) => `<div class="plain-top"><a class="icon-btn" href="#${back}
 const opts = (list, val, ph) => `<option value="">${esc(ph)}</option>${list.map((o) => `<option value="${esc(o.v)}" ${String(o.v) === String(val) ? 'selected' : ''}>${esc(o.l)}</option>`).join('')}`;
 const clearErr = (f) => { f.querySelectorAll('.err').forEach((e) => (e.hidden = true)); f.querySelectorAll('.has-err').forEach((e) => e.classList.remove('has-err')); };
 
-const pwField = (label = 'Password') => fld('password', label, '<input id="f_password" name="password" type="password" autocomplete="new-password" placeholder="At least 8 characters" required>', 'Use at least 8 characters with a letter and a number.');
+const eyeBtn = `<button type="button" class="pw-eye" data-a="pw-toggle" aria-label="Show password" aria-pressed="false">${ic('eye', 19)}</button>`;
+const pwInput = (autocomplete, placeholder) => `<div class="pw-wrap"><input id="f_password" name="password" type="password" autocomplete="${autocomplete}" placeholder="${placeholder}" required>${eyeBtn}</div>`;
+const pwField = (label = 'Password') => fld('password', label, pwInput('new-password', 'At least 8 characters'), 'Use at least 8 characters with a letter and a number.');
+export const SUPPORT_EMAIL = 'priestleyayeni@gmail.com';
+const supportLine = () => `<p class="support-line">${ic('mail', 15)}<span>Suggestions or complaints? Write to <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a></span></p>`;
+const aside = (title, text) => `<aside class="auth-aside">${logoFull(44)}<div><h2>${title}</h2><p style="margin-top:12px">${text}</p></div>
+  <div class="aside-points"><div class="aside-point"><span class="li-ic">${ic('chat', 18)}</span>Class chat, groups and private messages</div><div class="aside-point"><span class="li-ic or">${ic('clipboard', 18)}</span>Assignments, announcements and timetables</div><div class="aside-point"><span class="li-ic gr">${ic('book', 18)}</span>PDF resources and voice notes in one place</div></div></aside>`;
+const authWrap = (a, inner) => `<div class="plain"><div class="auth">${a}<div class="plain-in">${inner}</div></div></div>`;
 const authNotice = () => !authConfigured()
   ? `<div class="banner wn" role="status">${ic('info',18)}<span>GitHub account storage is not configured yet. Add the private GitHub storage settings in Vercel.</span></div>`
   : (authStatusMessage() ? `<div class="banner wn" role="status">${ic('alert',18)}<span>${esc(authStatusMessage())}</span></div>` : '');
@@ -28,20 +35,25 @@ const authNotice = () => !authConfigured()
 export const landing = {
   shell: 'plain',
   render() {
+    const sample = (style, label) => `<div class="vip-show vip-${style}"><small class="cap">${label}</small><span class="vip-name ${style} vip-${style}">${vipGem(16)}<span class="vip-text">YourName</span><span class="vip-tag" aria-hidden="true">VIP</span></span><div class="msg vip-user-card vip-${style}" style="max-width:100%"><div class="bubble" style="cursor:default"><div class="b-text">This is how a VIP message looks to everyone in the chat.</div></div></div></div>`;
     return `<div class="landing">
     <svg class="swoosh" viewBox="0 0 620 320" aria-hidden="true"><path class="sw1" d="M0 250C140 270 330 230 470 130S600 20 620 0V320H0z"/><path class="sw2" d="M0 285C160 300 340 250 490 150 560 100 600 60 620 36V80C560 130 470 200 360 250S120 310 0 310z"/><path class="sw3" d="M0 310C150 322 330 285 470 205 540 165 590 130 620 100V130C540 190 450 250 330 290S100 330 0 330z"/></svg>
-    <header class="landing-top">${logoFull(40)}<div class="row">${themeToggle()}${installButton('btn outline sm', 'Install App')}</div></header>
+    <header class="landing-top">${logoFull(40)}<div class="row">${themeToggle()}${installButton('btn outline sm', 'Install App')}<a class="btn primary sm" href="#/login">Log In</a></div></header>
     <main class="landing-body"><div>
+      <span class="eyebrow"><i></i>For students and class representatives</span>
       <h1 class="display">One school.<br>Every class.<br><em>Connected.</em></h1>
       <p class="subtitle">Your complete academic communication platform. Connect with your classmates, access resources and stay organized.</p>
       <div class="land-actions"><a class="btn orange lg" href="#/account-type">Sign Up</a><a class="btn outline lg" href="#/login">Log In</a></div>
-      <div class="banner wn" role="note" style="margin-top:16px;max-width:470px">${ic('info', 18)}<span><b>Secure account setup.</b> Accounts use usernames and passwords. Your session stays active until you log out.</span></div>
       <p class="land-links"><a href="#/directory">${ic('globe', 16)} Browse schools</a><span>·</span><button class="link-btn" data-a="example-open">${ic('eye', 16)} Explore an example</button></p>
-      <div class="mini-grid"><div class="mini">${ic('chat', 24)}General Chat</div><div class="mini">${ic('book', 24)}Resources</div><div class="mini">${ic('clipboard', 24)}Assignments</div></div>
+      <div class="mini-grid"><div class="mini"><span class="mi">${ic('chat', 18)}</span>General chat</div><div class="mini"><span class="mi">${ic('megaphone', 18)}</span>Announcements</div><div class="mini"><span class="mi">${ic('clipboard', 18)}</span>Assignments</div><div class="mini"><span class="mi">${ic('help', 18)}</span>Questions</div><div class="mini"><span class="mi">${ic('calendar', 18)}</span>Timetables</div><div class="mini"><span class="mi">${ic('mic', 18)}</span>Voice notes</div></div>
     </div>
-    <div class="land-visual"><div class="phone-demo"><div class="ph-head"><div class="row">${logoMark(34)}<div><b>Welcome, Student</b><small>Computer Science · 100 Level</small></div></div></div>
-      <div class="ph-tiles"><div>${ic('chat', 22)}Chat</div><div>${ic('book', 22)}Resources</div><div>${ic('clipboard', 22)}Assignments</div><div>${ic('calendar', 22)}Timetable</div><div>${ic('info', 22)}Class Info</div><div>${ic('megaphone', 22)}News</div></div></div></div>
-    </main></div>`;
+    <div class="land-visual"><div class="phone-demo"><div class="ph-head"><div class="row">${logoMark(34)}<div><b>Your class, together</b><small>Chat · Resources · Assignments</small></div></div></div>
+      <div class="ph-tiles"><div><span>${ic('chat', 18)}</span>Chat</div><div><span>${ic('book', 18)}</span>Resources</div><div><span>${ic('clipboard', 18)}</span>Tasks</div><div><span>${ic('calendar', 18)}</span>Timetable</div><div><span>${ic('info', 18)}</span>Class Info</div><div><span>${ic('megaphone', 18)}</span>News</div></div>
+      <div class="ph-msg"><span>Reminder: timetable updated</span><span class="me">Thanks, got it</span></div></div></div>
+    </main>
+    <section class="land-sec"><h2>VIP: a distinctive identity for your messages</h2><p>VIP members choose a look that everyone in the class can see: a decorative username, an insignia and a distinctive message container. They can also edit and pin their own messages. Everyone gets the same polished app.</p>
+      <div class="vip-showcase">${sample('aurora', 'Aurora')}${sample('royal', 'Royal')}${sample('ember', 'Ember')}${sample('starlight', 'Starlight')}</div></section>
+    <footer class="land-foot"><span>Suggestions or complaints? <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a></span><span>Platform managed by the founding administrator, aypriestley</span></footer></div>`;
   },
 };
 registerActions({
@@ -59,10 +71,11 @@ registerActions({
 export const accountType = {
   shell: 'plain',
   render() {
-    return `<div class="plain"><div class="plain-in">${top('/')}<h1 class="page-t">Create Account</h1><p class="page-s">Choose your account type</p>
-    <div class="choice-grid"><a class="choice" href="#/register/student">${ic('cap', 44)}<span>STUDENT</span><small>Join an existing community</small></a>
-    <a class="choice or" href="#/register/leader">${ic('crown', 44)}<span>LEADER</span><small>Create or manage a community</small></a></div>
-    <p class="muted" style="text-align:center;font-size:13.5px">Already have an account? <a href="#/login"><b>Log in</b></a></p></div></div>`;
+    return authWrap(aside('Join your class, <em>not just a group chat.</em>', 'Pick the account that matches your role. An account is either a Student or a Leader, never both.'), `${top('/')}<h1 class="page-t">Create account</h1><p class="page-s">Choose your account type</p>
+    <div class="choice-grid"><a class="choice" href="#/register/student"><span class="choice-ic">${ic('cap', 32)}</span><span>Student</span><small>Join an existing community</small></a>
+    <a class="choice or" href="#/register/leader"><span class="choice-ic">${ic('crown', 32)}</span><span>Leader</span><small>Create or manage a community</small></a></div>
+    <p class="steps-note">${ic('info', 18)}<span>One account is either a Student or a Leader. To hold both roles you need two separate usernames.</span></p>
+    <p class="auth-foot">Already have an account? <a href="#/login">Log in</a></p>${supportLine()}`);
   },
 };
 
@@ -86,14 +99,14 @@ export const registerStudent = {
   shell: 'plain',
   render() {
     const none = registeredSchools().length === 0;
-    return `<div class="plain"><div class="plain-in">${top('/account-type')}<h1 class="page-t">Student Registration</h1><p class="page-s">Join your class community</p>${authNotice()}
+    return authWrap(aside('Find your class and <em>get connected.</em>', 'Students join communities that class leaders have already created.'), `${top('/account-type')}<h1 class="page-t">Student registration</h1><p class="page-s">Join your class community</p>${authNotice()}
     ${none ? `<div class="card empty" style="margin-bottom:14px"><span class="empty-ic">${ic('globe', 28)}</span><h3>No communities yet</h3><p>Students can only join communities that class leaders have created. Ask your class representative to register as a leader first, or register as one if that is you.</p><a class="btn orange sm" href="#/register/leader">Register as a leader</a></div>` : `
     <form data-form="register-student" novalidate>
       ${fld('username', 'Username', '<input id="f_username" name="username" maxlength="20" pattern="[A-Za-z0-9]{3,20}" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="e.g. JohnDoe">', '3–20 letters and numbers only.')}
             <div id="sel">${studentSelects()}</div><div id="match">${studentPanel()}</div>
       ${pwField('Create a password')}
       <button class="btn primary block" type="submit" >Join Community</button></form>`}
-    <p class="muted" style="text-align:center;font-size:13.5px;margin-top:18px">Already registered? <a href="#/login"><b>Log in</b></a></p></div></div>`;
+    <p class="auth-foot">Already registered? <a href="#/login">Log in</a></p>${supportLine()}`);
   },
 };
 registerChanges({
@@ -161,7 +174,7 @@ export const registerLeader = {
   shell: 'plain',
   render() {
     ov.school = ov.dept = false;
-    return `<div class="plain"><div class="plain-in">${top('/account-type')}<h1 class="page-t">Leader Registration</h1><p class="page-s">Establish your class community, or apply to lead an existing one</p>${authNotice()}
+    return authWrap(aside('Lead your class <em>with the right tools.</em>', 'Create your class community or apply to lead an existing one. Leader accounts cannot also be Student accounts.'), `${top('/account-type')}<h1 class="page-t">Leader registration</h1><p class="page-s">Establish your class community, or apply to lead an existing one</p>${authNotice()}
     <form data-form="register-leader" novalidate>
       ${fld('username', 'Username', '<input id="f_username" name="username" maxlength="20" pattern="[A-Za-z0-9]{3,20}" autocomplete="username" autocapitalize="off" spellcheck="false" data-input="admin-name" placeholder="e.g. Leader01">', '3–20 letters and numbers only.')}
       <div id="admin-key-field" hidden>${fld('adminSetupKey', 'Administrator setup key', '<input id="f_adminSetupKey" name="adminSetupKey" type="password" autocomplete="off" placeholder="Enter the private setup key">', 'Only the project owner should have this key.')}</div>
@@ -173,7 +186,7 @@ export const registerLeader = {
       ${pwField('Create a password')}
       <div id="match"></div>
       <button class="btn orange block" type="submit" >Register as Leader</button></form>
-    <p class="muted" style="text-align:center;font-size:13.5px;margin-top:18px">Already registered? <a href="#/login"><b>Log in</b></a></p></div></div>`;
+    <p class="auth-foot">Already registered? <a href="#/login">Log in</a></p>${supportLine()}`);
   },
 };
 
@@ -251,14 +264,24 @@ registerForms({
 export const loginView = {
   shell: 'plain',
   render() {
-    return `<div class="plain"><div class="plain-in">${top('/')}<h1 class="page-t">Welcome back</h1><p class="page-s">Log in to your class community</p>
-    ${authNotice()}<form data-form="login" novalidate>${fld('username', 'Username', '<input id="f_username" name="username" type="text" autocomplete="username" autocapitalize="off" placeholder="Your username" required>')}
-    ${fld('password', 'Password', '<input id="f_password" name="password" type="password" autocomplete="current-password" placeholder="Your password" required>')}
-    <button class="btn primary block" type="submit" >Log In</button></form>
-    <p class="muted" style="text-align:center;font-size:13.5px;margin-top:18px">New here? <a href="#/account-type"><b>Create account</b></a></p>
-    <p class="muted" style="text-align:center;font-size:12.5px;margin-top:10px">Sign in with your username and password.</p></div></div>`;
+    return authWrap(aside('Welcome back to <em>your class.</em>', 'Pick up your chats, assignments and announcements where you left off.'), `${top('/')}<h1 class="page-t">Welcome back</h1><p class="page-s">Log in to your class community</p>
+    ${authNotice()}<form data-form="login" novalidate>${fld('username', 'Username', '<input id="f_username" name="username" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="Your username" required>')}
+    ${fld('password', 'Password', pwInput('current-password', 'Your password'))}
+    <button class="btn primary block" type="submit">Log In</button></form>
+    <p class="auth-foot">New here? <a href="#/account-type">Create account</a></p>${supportLine()}`);
   },
 };
+registerActions({
+  'pw-toggle': (el) => {
+    const input = el.closest('.pw-wrap')?.querySelector('input');
+    if (!input) return;
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    el.innerHTML = ic(show ? 'eye-off' : 'eye', 19);
+    el.setAttribute('aria-pressed', String(show));
+    el.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+  },
+});
 
 /* ---------- leader application status ---------- */
 export const status = {

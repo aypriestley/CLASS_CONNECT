@@ -6,6 +6,7 @@
   "engines": { "node": ">=18" },
   "scripts": {
     "test": "npm run audit && npm run test:api",
+    "test:roles": "node scripts/test-roles.mjs",
     "audit": "node scripts/audit.mjs",
     "test:api": "node scripts/test-api.mjs"
   }
