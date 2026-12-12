@@ -35,7 +35,7 @@ export function mountChat(root, cfg) {
   const comp = el.querySelector('[data-composer]');
   const pinsEl = el.querySelector('[data-pins]');
   const seen = new Set();
-  const st = { reply: null, atts: [], ghost: false, rec: null, recState: 'idle', text: '', draft: null, loaded: false };
+  const st = { reply: null, atts: [], ghost: false, rec: null, recState: 'idle', text: '', draft: null, loaded: false, sending: false };
   const desktop = () => matchMedia('(min-width:860px)').matches;
   let typingTimer = null, typingActive = false, presencePoll = null;
   const presenceLine = el.querySelector('[data-presence]');
@@ -103,7 +103,7 @@ export function mountChat(root, cfg) {
   /* ---------- composer ---------- */
   const sendMode = () => st.text.trim() || st.atts.length;
   const sendBtn = () => (sendMode()
-    ? `<button type="button" class="send-btn" data-c="send" aria-label="Send message">${ic('send', 20)}</button>`
+    ? `<button type="button" class="send-btn" data-c="send" aria-label="Send message" ${st.sending ? 'disabled aria-busy="true"' : ''}>${ic('send', 20)}</button>`
     : cfg.allowVoice === false ? `<button type="button" class="send-btn" data-c="send" disabled aria-label="Send message" >${ic('send', 20)}</button>`
       : `<button type="button" class="send-btn mic" data-c="mic" aria-label="Record voice note">${ic('mic', 20)}</button>`);
 
@@ -139,18 +139,25 @@ export function mountChat(root, cfg) {
   };
 
   /* ---------- sending ---------- */
-  const doSend = () => {
+  const doSend = async () => {
+    if (st.sending) return;
     const text = st.text.trim();
     if (!text && !st.atts.length) return;
+    st.sending = true;
     clearTimeout(typingTimer); setTyping(false);
     let replyTo = st.reply?.id || null;
     const base = () => { const b = { replyTo, ghost: st.ghost && !!cfg.allowGhost }; replyTo = null; return b; };
-    if (text) cfg.onSend({ ...base(), type: 'text', text });
-    st.atts.forEach((f) => cfg.onSend({ ...base(), type: 'pdf', file: f }));
-    st.text = ''; st.atts = []; st.reply = null;
-    drawComposer();
-    refresh(true);
-    comp.querySelector('textarea')?.focus();
+    try {
+      if (text) await cfg.onSend({ ...base(), type: 'text', text });
+      for (const f of st.atts) await cfg.onSend({ ...base(), type: 'pdf', file: f });
+      st.text = ''; st.atts = []; st.reply = null;
+      drawComposer();
+      refresh(true);
+      comp.querySelector('textarea')?.focus();
+    } catch (error) {
+      toast(error?.message || 'Your message could not be sent. Please try again.', 'err');
+      drawComposer();
+    } finally { st.sending = false; drawComposer(); }
   };
 
   /* ---------- events ---------- */

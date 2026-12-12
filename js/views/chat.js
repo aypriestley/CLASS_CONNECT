@@ -164,6 +164,7 @@ export const contactRep = {
       presenceTargetId: rep.id, presenceTargetName: rep.username,
       readAt: () => Number(cdata().dmRead?.[u.id]?.leader || 0),
       onPresencePoll: () => markRead(u.id, 'student'),
+      me: () => u.id,
       who: (m) => { const sender = userById(m.senderId) || (m.senderId === rep.id ? rep : null); return { mine: m.senderId === u.id, name: m.senderId === u.id ? 'You' : sender?.username || rep.username, role: rolePart(sender), user: sender }; },
       onSend: (p) => {
         thread().push(newMsg(p));
@@ -219,6 +220,7 @@ export const inboxThread = {
       presenceTargetId: s.id, presenceTargetName: s.username,
       readAt: () => Number(cdata().dmRead?.[id]?.student || 0),
       onPresencePoll: () => markRead(id, 'leader'),
+      me: () => u.id,
       who: (m) => { const sender = userById(m.senderId) || (m.senderId === id ? s : null); return { mine: m.senderId === u.id, name: sender?.username || (m.senderId === id ? s.username : 'Leader'), role: rolePart(sender), user: sender }; },
       onSend: (p) => {
         (d.dms[id] ||= []).push(newMsg(p));
