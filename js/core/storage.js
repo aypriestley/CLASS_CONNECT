@@ -26,8 +26,10 @@ function normalizeCommunity(raw, user) {
 
 function normalizeData(raw) {
   const d = { ...blankData(), ...(raw && typeof raw === 'object' ? raw : {}) };
-  for (const key of Object.keys(blankData())) if (!Array.isArray(d[key]) && key !== 'dms') d[key] = [];
+  for (const key of Object.keys(blankData())) if (!Array.isArray(d[key]) && !['dms', 'dmRead', 'chatRead'].includes(key)) d[key] = [];
   if (!d.dms || typeof d.dms !== 'object' || Array.isArray(d.dms)) d.dms = {};
+  if (!d.dmRead || typeof d.dmRead !== 'object' || Array.isArray(d.dmRead)) d.dmRead = {};
+  if (!d.chatRead || typeof d.chatRead !== 'object' || Array.isArray(d.chatRead)) d.chatRead = {};
   for (const key of ['announcements', 'assignments', 'questions', 'answers']) {
     d[key] = d[key].map((item) => ({ ...item, attachments: Array.isArray(item?.attachments) ? item.attachments : [] }));
   }

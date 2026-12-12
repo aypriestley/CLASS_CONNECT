@@ -7,6 +7,7 @@ import { header, empty, openForm, openSheet, confirmDialog, toast, registerActio
 import { themePicker } from '../core/theme.js';
 import { installButton, isInstalled } from '../core/pwa.js';
 import { registerForms, registerChanges } from '../core/events.js';
+import { saveState } from '../core/storage.js';
 import { S, me, NOTIF_CATS, isLeader, positionOf, communityOf, communityName, logout } from '../core/store.js';
 import { setRecovery, signOutAccount, deleteAccount, updateRemoteUsername, updateRemotePrefs, joinCommunity, updateVipStyle, startVipPayment } from '../core/auth.js';
 
@@ -27,10 +28,10 @@ export const notifications = {
 registerActions({
   'n-tab': (el) => { tab = el.dataset.t; rerender(); },
   'n-unread': () => { onlyUnread = !onlyUnread; rerender(); },
-  'n-readall': () => { (S.notifs[me().id] || []).forEach((n) => (n.read = true)); toast('All marked as read.', 'ok'); rerender(); },
+  'n-readall': () => { (S.notifs[me().id] || []).forEach((n) => (n.read = true)); void saveState(); toast('All marked as read.', 'ok'); rerender(); },
   'n-open': (el) => {
     const n = (S.notifs[me().id] || []).find((x) => x.id === el.dataset.id);
-    if (!n) return; n.read = true;
+    if (!n) return; n.read = true; void saveState();
     go(n.route || (isLeader() ? '/leader' : '/home'));
   },
 });

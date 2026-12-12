@@ -673,6 +673,9 @@ button.tile{font:inherit;font-weight:650;font-size:13px}
 .msg.vip-user-card.pinned .bubble{background:linear-gradient(var(--bubble-pin),var(--bubble-pin)) padding-box,linear-gradient(135deg,var(--vip-a),var(--vip-b) 55%,var(--vip-c)) border-box}
 .msg.vip-user-card.pinned .bubble::before{display:none}
 .msg.vip-user-card .b-name,.msg.vip-user-card .b-text{color:#fff}
+.msg.vip-user-card .b-name{font-size:13px;font-weight:850;letter-spacing:.01em;text-shadow:0 1px 2px rgba(0,0,0,.32)}
+.msg.vip-user-card .vip-name .vip-text{-webkit-text-fill-color:#fff;background:none;color:#fff}
+.msg.vip-user-card .vip-name .vip-tag{background:rgba(255,255,255,.2);color:#fff;border-color:rgba(255,255,255,.62);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
 .msg.vip-user-card .b-time,.msg.vip-user-card .edited-tag{color:rgba(255,255,255,.72)}
 .msg.vip-user-card .read-receipt{color:#fff}
 .msg.vip-user-card .reply-q{background:rgba(0,0,0,.2);border-left-color:rgba(255,255,255,.72)}

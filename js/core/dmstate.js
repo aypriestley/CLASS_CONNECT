@@ -29,5 +29,26 @@ export function markRead(studentId, who) {
 export function dmUnreadForLeader() {
   const u = me();
   if (!u || !isLeader(u) || !can('inbox', u) || !cdata()) return 0;
-  return threadsFor().reduce((n, t) => n + (leaderUnread(t.studentId) ? 1 : 0), 0);
+  return threadsFor().reduce((n, t) => n + leaderUnread(t.studentId), 0);
+}
+
+const chatReads = () => ((cdata().chatRead ||= {}));
+export function chatUnread(key, messages = []) {
+  const seen = Number(chatReads()[key] || 0);
+  const uid = me()?.id;
+  return (Array.isArray(messages) ? messages : []).filter((m) => !m.deleted && m.senderId !== uid && Number(m.ts || 0) > seen).length;
+}
+export function markChatRead(key, messages = []) {
+  if (!chatUnread(key, messages)) return false;
+  chatReads()[key] = Date.now() + 1;
+  return true;
+}
+export function unreadChatCount() {
+  const u = me(); const d = cdata();
+  if (!u || !d) return 0;
+  let total = isLeader(u) ? dmUnreadForLeader() : studentUnread();
+  total += chatUnread('general', d.chat);
+  total += (d.groups || []).filter((g) => g.members === 'all' || (g.members || []).includes(u.id) || isLeader(u)).reduce((n, g) => n + chatUnread('group:' + g.id, g.messages), 0);
+  if (isLeader(u)) total += chatUnread('lounge', d.leaderChat);
+  return total;
 }

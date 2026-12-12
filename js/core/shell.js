@@ -4,7 +4,7 @@ import { esc } from './util.js';
 import { avatar, usernameHTML, vipUserClass } from './ui.js';
 import { themeToggle } from './theme.js';
 import { me, isLeader, isAdmin, can, unreadCount, S, communityOf, positionOf } from './store.js';
-import { dmUnreadForLeader } from './dmstate.js';
+import { dmUnreadForLeader, unreadChatCount } from './dmstate.js';
 
 const pendingCount = () => S.users.filter((u) => u.communityId === me()?.communityId && u.role === 'leader' && u.status === 'pending').length;
 const managerNoticeHidden = (u) => { try { return sessionStorage.getItem(`cc_hide_manager_banner:${u?.id || ''}`) === '1'; } catch { return false; } };
@@ -27,7 +27,7 @@ function vipReminder(u) {
 export function studentTabs() {
   return [
     { href: '/home', label: 'Home', icon: 'home', m: ['/home'] },
-    { href: '/chat', label: 'Chats', icon: 'chat', m: ['/chat'] },
+    { href: '/chat', label: 'Chats', icon: 'chat', m: ['/chat'], badge: unreadChatCount() },
     { href: '/academics', label: 'Academics', icon: 'book', m: ['/academics', '/resources', '/resource', '/timetable', '/info', '/assignments', '/announcements', '/questions', '/answers'] },
     { href: '/notifications', label: 'Notifications', icon: 'bell', m: ['/notifications'], badge: unreadCount() },
     { href: '/account', label: 'Account', icon: 'user', m: ['/account', '/vip'] },
@@ -36,7 +36,7 @@ export function studentTabs() {
 export function leaderTabs() {
   return [
     { href: '/leader', label: 'Dashboard', icon: 'grid', m: ['/leader/applications', '/leader/members', '/leader/team', '/leader/settings', '/leader/moderation', '/leader/lounge', '/notifications'], exact: ['/leader'] },
-    { href: '/chat', label: 'Chats', icon: 'chat', m: ['/chat'] },
+    { href: '/chat', label: 'Chats', icon: 'chat', m: ['/chat'], badge: unreadChatCount() },
     { href: '/academics', label: 'Academics', icon: 'book', m: ['/academics', '/resources', '/resource', '/timetable', '/info', '/assignments', '/announcements', '/questions', '/answers'] },
     { href: '/leader/inbox', label: 'Inbox', icon: 'inbox', m: ['/leader/inbox'], badge: dmUnreadForLeader() },
     { href: '/account', label: 'Account', icon: 'user', m: ['/account', '/vip'] },
@@ -50,7 +50,7 @@ function sideItems(u) {
     return [
       ['', [
         { href: '/home', label: 'Home', icon: 'home', m: ['/home'] },
-        { href: '/chat', label: 'Chats', icon: 'chat', m: ['/chat'] },
+        { href: '/chat', label: 'Chats', icon: 'chat', m: ['/chat'], badge: unreadChatCount() },
         { href: '/contact-rep', label: 'Class Representative', icon: 'crown', m: ['/contact-rep'] },
       ]],
       ['Academics', [
@@ -86,7 +86,7 @@ function sideItems(u) {
     ]],
     ['Communication', [
       L('/leader/inbox', 'Direct inbox', 'inbox', 'inbox', { badge: dmUnreadForLeader() }),
-      L('/chat', 'Chats and groups', 'chat', null),
+      L('/chat', 'Chats and groups', 'chat', null, { badge: unreadChatCount() }),
       L('/leader/moderation', 'Chat moderation', 'shield', 'moderation'),
       L('/leader/lounge', 'Leaders only', 'lock', null),
     ]],

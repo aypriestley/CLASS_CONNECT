@@ -119,7 +119,7 @@ export function notifyCommunity(cid, n, exceptId, only = 'all') {
 export const unreadCount = (id = S.session) => (S.notifs[id] || []).filter((n) => !n.read).length;
 
 export function blankData() {
-  return { chat: [], leaderChat: [], dms: {}, categories: [], resources: [], announcements: [], assignments: [], questions: [], groups: [], answers: [], timetable: [], info: [], reports: [], ghostLog: [] };
+  return { chat: [], leaderChat: [], dms: {}, dmRead: {}, chatRead: {}, categories: [], resources: [], announcements: [], assignments: [], questions: [], groups: [], answers: [], timetable: [], info: [], reports: [], ghostLog: [] };
 }
 export const defaultPrefs = () => ({ assignments: true, announcements: true, academics: true, messages: true, updates: true });
 

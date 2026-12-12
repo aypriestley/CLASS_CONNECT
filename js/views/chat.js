@@ -7,7 +7,7 @@ import { avatar, badge, empty, confirmDialog, toast, openSheet, header, register
 import { registerForms } from '../core/events.js';
 import { saveState } from '../core/storage.js';
 import { appendMessageAndPersist } from '../core/chat-persistence.js';
-import { markRead, threadsFor, leaderUnread, studentUnread } from '../core/dmstate.js';
+import { markRead, markChatRead, threadsFor, leaderUnread, studentUnread } from '../core/dmstate.js';
 import {
   S, me, cdata, communityOf, communityName, classRep, positionOf, userById, can, isLeader, membersOf, notify, anonLabel,
 } from '../core/store.js';
@@ -46,6 +46,7 @@ export const chat = {
     const u = me();
     const c = communityOf();
     const d = cdata();
+    if (markChatRead('general', d.chat)) void saveState();
     const leaderView = isLeader(u);
     const cfg = {
       key: 'general:' + c.id,
@@ -263,6 +264,7 @@ export const lounge = {
   mount(root) {
     const u = me();
     const d = cdata();
+    if (markChatRead('lounge', d.leaderChat)) void saveState();
     mountChat(root, {
       key: 'lounge:' + communityOf().id,
       getMessages: () => d.leaderChat,
@@ -353,6 +355,7 @@ export const groupChat = {
     // Always read the group fresh: every sync replaces the group objects, so a captured one goes stale and loses messages.
     const live = () => grpOf(id) || { id, name: '', messages: [], members: [] };
     const g = new Proxy({}, { get: (_, k) => live()[k] });
+    if (markChatRead('group:' + id, live().messages)) void saveState();
     const aud = (t) => canSee(live(), t);
     mountChat(root, {
       key: 'group:' + id,
