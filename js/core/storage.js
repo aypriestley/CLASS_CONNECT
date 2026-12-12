@@ -6,7 +6,7 @@ import { remoteOn, loadConfig } from './config.js';
 
 const CACHE_PREFIX = 'cc.user-cache.v2:';
 let saveTimer = null, syncTimer = null, presenceTimer = null, warned = false, last = '', listenersAttached = false;
-let remoteSha = null, lastServerSnapshot = '', saving = false, syncing = false;
+let remoteSha = null, lastServerSnapshot = '', saveFlight = null, syncing = false;
 const replacer = (k, v) => (k === 'url' || k === 'blob' ? undefined : v);
 const currentUser = () => S.session && !S.sandbox ? S.users.find((u) => u.id === S.session) : null;
 const cacheKey = (user) => user ? `${CACHE_PREFIX}${user.id}:${user.communityId || 'none'}` : null;
@@ -51,7 +51,10 @@ async function pullRemote(user, { force = false } = {}) {
     const localSnapshot = snapshotFor(user);
     const localHasUnsavedChanges = !!lastServerSnapshot && localSnapshot !== lastServerSnapshot;
     if (force || !localHasUnsavedChanges) {
-      S.data[user.communityId] = data;
+      const liveData = S.data[user.communityId] || {};
+      Object.keys(liveData).forEach((key) => { if (!(key in data)) delete liveData[key]; });
+      Object.assign(liveData, data);
+      S.data[user.communityId] = liveData;
       const i = S.communities.findIndex((c) => c.id === user.communityId);
       if (i >= 0) S.communities[i] = { ...S.communities[i], ...community }; else S.communities.push(community);
       S.notifs[user.id] = notifications;
@@ -89,35 +92,58 @@ export async function loadState() {
 
 export async function saveState() {
   const user = currentUser();
-  if (!user) return;
+  if (!user) return false;
   const raw = snapshotFor(user);
   try { localStorage.setItem(cacheKey(user), raw); } catch {
     if (!warned) { warned = true; import('./ui.js').then((ui) => ui.toast('This phone could not save its offline cache.', 'err')); }
   }
-  if (raw === lastServerSnapshot || saving || !remoteOn() || !user.communityId) return;
-  saving = true;
-  try {
-    const response = await fetch('/api/class-data', {
-      method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ communityId: user.communityId, community: communityFor(user), data: S.data[user.communityId] || {}, notifications: S.notifs[user.id] || [], sha: remoteSha || '' }),
-    });
-    const result = await response.json().catch(() => ({}));
-    if (response.status === 409) {
-      await pullRemote(user, { force: true });
-      import('./ui.js').then((ui) => ui.toast('Another device updated this class at the same time. The latest saved class data has been loaded; please reapply your change.', 'err'));
-      return;
+  if (raw === lastServerSnapshot || !remoteOn() || !user.communityId) return true;
+  if (saveFlight) {
+    await saveFlight.catch(() => false);
+    if (snapshotFor(user) === lastServerSnapshot) return true;
+    return saveState();
+  }
+  const flight = (async () => {
+    let committed = false;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const pending = snapshotFor(user);
+      if (pending === lastServerSnapshot) return true;
+      const expectedSha = remoteSha || '';
+      const response = await fetch('/api/class-data', {
+        method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ communityId: user.communityId, community: communityFor(user), data: S.data[user.communityId] || {}, notifications: S.notifs[user.id] || [], sha: expectedSha }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (response.status === 409) {
+        if (attempt < 4) { await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1))); continue; }
+        throw new Error(result.error || 'Another device is saving class data. Please try again.');
+      }
+      if (!response.ok) throw new Error(result.error || 'Supabase could not save class data.');
+      committed = true;
+      const current = snapshotFor(user);
+      lastServerSnapshot = pending;
+      last = pending;
+      if (current !== pending) {
+        // Keep the old SHA so the next POST asks the server to merge concurrent messages.
+        continue;
+      }
+      remoteSha = result.sha || remoteSha;
+      try { await pullRemote(user, { force: true }); }
+      catch (error) { console.warn('Saved class data, but could not refresh the canonical copy:', error.message); }
+      return true;
     }
-    if (!response.ok) throw new Error(result.error || 'Supabase could not save class data.');
-    remoteSha = result.sha || remoteSha;
-    lastServerSnapshot = raw;
-    last = raw;
-    // The server may have merged another user's messages into this save.
-    // Reload the canonical record so this browser does not keep a stale snapshot.
-    await pullRemote(user, { force: true });
+    return committed;
+  })();
+  saveFlight = flight;
+  try {
+    const saved = await flight;
+    if (!saved && !warned) { warned = true; import('./ui.js').then((ui) => ui.toast('Your latest changes are still waiting to save. Check your connection and try again.', 'err')); }
+    return saved;
   } catch (error) {
     console.warn('Supabase class data save failed:', error.message);
     if (!warned) { warned = true; import('./ui.js').then((ui) => ui.toast('Your latest changes could not be saved to Supabase. Check your connection.', 'err')); }
-  } finally { saving = false; }
+    return false;
+  } finally { saveFlight = null; }
 }
 
 async function sendPresenceHeartbeat() {

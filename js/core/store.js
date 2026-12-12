@@ -81,7 +81,7 @@ export const membersOf = (cid) => S.users.filter((u) => u.communityId === cid &&
 export const communityName = (c) => `${c.dept} ${c.level}L`;
 export const positionOf = (u) => (u?.isAdmin ? 'Platform Administrator' : u?.position === 'Other' ? u.customPosition || 'Leader' : u?.position || 'Leader');
 export const classRep = (cid = me()?.communityId) => {
-  const ls = S.users.filter((u) => u.communityId === cid && u.role === 'leader' && u.status === 'active');
+  const ls = S.users.filter((u) => u.communityId === cid && u.role === 'leader' && u.status === 'active' && (u.isAdmin || u.founding || u.perms?.inbox === true));
   return ls.find((u) => u.position === 'Class Representative') || ls.find((u) => u.founding) || ls[0] || null;
 };
 export const anonLabel = (userId, cid) => 'Anonymous ' + String((hash(userId + cid) % 900) + 100).padStart(3, '0');

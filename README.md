@@ -6,7 +6,7 @@ CLASS CONNECT is a student community application. GitHub is used only to host so
 
 - `cc_accounts`: account identity, password hashes, roles, administrator flag, VIP expiry and account metadata.
 - `cc_communities`: community identity and descriptive metadata.
-- `cc_community_data`: community chats, groups, announcements, assignments, questions, answers, resources, timetables, reports and per-user notification data.
+- `cc_community_data`: community chats, private-message threads, groups, announcements, assignments, questions, answers, resources, timetables, reports and per-user notification data.
 - `cc_leader_approvals`: leader application records (reserved for the approval workflow).
 - `cc_dm_presence`: private online/typing presence.
 - `cc_files`: private file metadata and Storage object paths.
@@ -14,7 +14,7 @@ CLASS CONNECT is a student community application. GitHub is used only to host so
 - `cc_platform_settings`: platform-wide settings, including the 60-day retention policy.
 - `cc_notifications`: notification records (community notification arrays remain in `cc_community_data.notifications` for compatibility with the current client).
 
-The Vercel API uses `SUPABASE_SERVICE_ROLE_KEY` only in server-side code. It must never be exposed as a `VITE_`, `NEXT_PUBLIC_`, or other frontend variable. The Storage bucket must remain private.
+The Vercel API uses `SUPABASE_SERVICE_ROLE_KEY` only in server-side code. It must never be exposed as a `VITE_`, `NEXT_PUBLIC_`, or other frontend variable. The Storage bucket must remain private. Class-data responses expose a student's own private-message thread only; leaders need inbox permission to access community threads. Private file links are limited to conversation participants and inbox-authorized leaders.
 
 ## Environment variables
 
@@ -40,7 +40,7 @@ The existing client premium styling distinguishes VIP members from ordinary stud
 
 ## Files
 
-PDF and voice uploads go to the private `class-connect-files` bucket. The server writes metadata to `cc_files` and creates short-lived same-origin download URLs only after checking the signed-in user's community access. Never make the bucket public.
+PDF and voice uploads go to the private `class-connect-files` bucket. The server writes metadata to `cc_files` and creates short-lived same-origin download URLs only after checking the signed-in user's community and conversation access. Never make the bucket public.
 
 ## Vercel API functions
 

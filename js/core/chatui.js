@@ -37,7 +37,7 @@ export function mountChat(root, cfg) {
   const seen = new Set();
   const st = { reply: null, atts: [], ghost: false, rec: null, recState: 'idle', text: '', draft: null, loaded: false, sending: false };
   const desktop = () => matchMedia('(min-width:860px)').matches;
-  let typingTimer = null, typingActive = false, presencePoll = null;
+  let typingTimer = null, typingActive = false, presencePoll = null, messagePoll = null;
   const presenceLine = el.querySelector('[data-presence]');
   const typingLine = el.querySelector('[data-typing]');
   const presenceRequest = (body) => fetch('/api/dm-presence', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
@@ -86,6 +86,10 @@ export function mountChat(root, cfg) {
     drawPins();
     if (force || near) body.scrollTop = body.scrollHeight;
   };
+  messagePoll = setInterval(() => {
+    if (!root.isConnected) { clearInterval(messagePoll); return; }
+    refresh();
+  }, 3000);
   const pinned = () => cfg.getMessages().filter((m) => m.pinned && !m.deleted);
   function drawPins() {
     const p = pinned();
@@ -218,12 +222,17 @@ export function mountChat(root, cfg) {
     if (c === 'rec-send') {
       stopAllVoice();
       const d = st.draft;
-      const id = uid('m');
+      const id = d.messageId || (d.messageId = uid('m'));
       if (d.blob) {
         try { await putBlob('voice:' + id, d.blob, { name: 'voice-note.' + ((d.blob.type || '').includes('ogg') ? 'ogg' : (d.blob.type || '').includes('mp4') ? 'm4a' : 'webm'), visibility: cfg.fileVisibility || 'community', threadUser: cfg.fileThreadUser, groupId: cfg.fileGroupId }); cacheUrl('voice:' + id, d.url); }
-        catch (error) { st.recState = 'idle'; st.draft = null; drawComposer(); return toast(error.message || 'Voice note upload failed.', 'err'); }
+        catch (error) { st.recState = 'review'; drawComposer(); return toast(`${error.message || 'Voice note upload failed.'} Your recording is still here; try again.`, 'err'); }
       }
-      cfg.onSend({ id, type: 'voice', dur: Math.round(d.dur), hasAudio: !!d.blob, proto: !d.real, replyTo: st.reply?.id || null, ghost: st.ghost && !!cfg.allowGhost });
+      try {
+        await cfg.onSend({ id, type: 'voice', dur: Math.round(d.dur), hasAudio: !!d.blob, proto: !d.real, replyTo: st.reply?.id || null, ghost: st.ghost && !!cfg.allowGhost });
+      } catch (error) {
+        toast(error?.message || 'Your voice note could not be sent. Please try again.', 'err');
+        return;
+      }
       st.draft = null; st.recState = 'idle'; st.reply = null;
       drawComposer(); refresh(true);
     }
@@ -291,5 +300,5 @@ export function mountChat(root, cfg) {
     body.innerHTML = skeleton(6);
     setTimeout(() => { S.flags[key] = true; st.loaded = true; refresh(true); }, 420);
   }
-  return { refresh, st, cleanup: () => { clearInterval(presencePoll); clearTimeout(typingTimer); setTyping(false); } };
+  return { refresh, st, cleanup: () => { clearInterval(presencePoll); clearInterval(messagePoll); clearTimeout(typingTimer); setTyping(false); } };
 }

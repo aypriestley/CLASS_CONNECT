@@ -5,6 +5,7 @@ import { go, rerender } from '../core/router.js';
 import { chatHTML, mountChat } from '../core/chatui.js';
 import { avatar, badge, empty, confirmDialog, toast, openSheet, header, registerActions, usernameHTML, vipUserClass } from '../core/ui.js';
 import { registerForms } from '../core/events.js';
+import { saveState } from '../core/storage.js';
 import { markRead, threadsFor, leaderUnread, studentUnread } from '../core/dmstate.js';
 import {
   S, me, cdata, communityOf, communityName, classRep, positionOf, userById, can, isLeader, membersOf, notify, anonLabel,
@@ -159,18 +160,26 @@ export const contactRep = {
       emptyTitle: 'Start a private conversation',
       emptyText: `Message ${rep.username} about dues, documents or anything personal. You can attach PDF files.`,
       allowVoice: true, allowPdf: true, allowGhost: false, tagOnReply: false,
-      fileVisibility: 'dm', fileThreadUser: u.id,
+      fileVisibility: 'dm', fileThreadUser: rep.id,
       placeholder: 'Message your representative…',
       presenceTargetId: rep.id, presenceTargetName: rep.username,
       readAt: () => Number(cdata().dmRead?.[u.id]?.leader || 0),
       onPresencePoll: () => markRead(u.id, 'student'),
       me: () => u.id,
       who: (m) => { const sender = userById(m.senderId) || (m.senderId === rep.id ? rep : null); return { mine: m.senderId === u.id, name: m.senderId === u.id ? 'You' : sender?.username || rep.username, role: rolePart(sender), user: sender }; },
-      onSend: (p) => {
-        thread().push(newMsg(p));
+      onSend: async (p) => {
+        const messages = thread();
+        const message = newMsg(p);
+        messages.push(message);
+        if (!(await saveState())) {
+          const index = messages.indexOf(message);
+          if (index >= 0) messages.splice(index, 1);
+          throw new Error('Your message is still not saved. Check your connection and try again.');
+        }
         markRead(u.id, 'student');
         notify(S.users.filter((x) => x.communityId === u.communityId && x.role === 'leader' && x.status === 'active' && (x.founding || x.perms?.inbox)).map((x) => x.id),
           { type: 'dm', title: 'New private message', body: `${u.username} sent ${p.type === 'pdf' ? 'a PDF' : p.type === 'voice' ? 'a voice note' : 'a message'}`, route: '/leader/inbox/' + u.id });
+        void saveState();
       },
       onAction: () => {},
     });
@@ -191,7 +200,7 @@ export const inbox = {
         return `<a class="li inbox-li ${vipUserClass(s)}" href="#/leader/inbox/${t.studentId}" data-q="${esc(s.username.toLowerCase())}">${avatar(s.username, 44)}<span class="li-t"><b>${usernameHTML(s)}${un ? ` <span class="badge or">${un} new</span>` : ''}</b><small>${esc(lastPreview(t.last))}</small></span><span class="li-end">${ago(t.last.ts)}</span></a>`;
       }).join('')}</div>`
       : empty({ icon: 'inbox', title: 'Inbox is empty', text: 'Private messages from students in your class will appear here.' });
-    return `${header({ title: 'Direct message inbox', sub: 'Private messages from students' })}
+    return `${header({ title: 'Direct message inbox', sub: 'Private messages from students', actions: `<button class="btn orange sm" data-a="inbox-new">${ic('plus', 16)} New message</button>` })}
     <div class="banner">${ic('lock', 20)}<span>Private to leaders with inbox permission. Students can send text, voice notes and PDFs.</span></div>${body}`;
   },
 };
@@ -200,7 +209,7 @@ export const inboxThread = {
   flush: true, nav: 'none', perm: 'inbox',
   render({ id }) {
     const s = userById(id);
-    if (!s) return `<div class="screen">${header({ title: 'Conversation', back: '/leader/inbox' })}${empty({ icon: 'inbox', title: 'Conversation not found' })}</div>`;
+    if (!s || s.role !== 'student' || s.status !== 'active' || s.communityId !== communityOf().id) return `<div class="screen">${header({ title: 'Conversation', back: '/leader/inbox' })}${empty({ icon: 'inbox', title: 'Conversation not found' })}</div>`;
     const head = `<div class="chat-head ${vipUserClass(s)}"><a class="icon-btn" href="#/leader/inbox" aria-label="Back to inbox">${ic('back')}</a>${avatar(s.username, 40)}<div class="t"><b>${usernameHTML(s)}</b><small>Student · ${s.level} Level · <span data-presence>Checking status…</span></small><small data-typing class="typing-status" hidden></small></div></div>`;
     return chatHTML({ head, banner: '' });
   },
@@ -208,7 +217,7 @@ export const inboxThread = {
     const u = me();
     const d = cdata();
     const s = userById(id);
-    if (!s) return;
+    if (!s || s.role !== 'student' || s.status !== 'active' || s.communityId !== communityOf().id) return;
     markRead(id, 'leader');
     mountChat(root, {
       key: 'inbox:' + id,
@@ -222,10 +231,18 @@ export const inboxThread = {
       onPresencePoll: () => markRead(id, 'leader'),
       me: () => u.id,
       who: (m) => { const sender = userById(m.senderId) || (m.senderId === id ? s : null); return { mine: m.senderId === u.id, name: sender?.username || (m.senderId === id ? s.username : 'Leader'), role: rolePart(sender), user: sender }; },
-      onSend: (p) => {
-        (d.dms[id] ||= []).push(newMsg(p));
+      onSend: async (p) => {
+        const messages = (d.dms[id] ||= []);
+        const message = newMsg(p);
+        messages.push(message);
+        if (!(await saveState())) {
+          const index = messages.indexOf(message);
+          if (index >= 0) messages.splice(index, 1);
+          throw new Error('Your reply is still not saved. Check your connection and try again.');
+        }
         markRead(id, 'leader');
         notify([id], { type: 'dm', title: 'Message from your class representative', body: p.type === 'pdf' ? 'Sent you a PDF' : p.type === 'voice' ? 'Sent a voice note' : p.text.slice(0, 80), route: '/contact-rep' });
+        void saveState();
       },
       removedText: (m) => (m.removedBy ? 'Removed by the platform manager' : 'This message was deleted'),
       menu: (m) => (u.isAdmin ? [{ k: 'remove', label: m.senderId === u.id ? 'Delete my message' : 'Delete as platform manager', icon: 'trash', danger: true }] : []),
@@ -292,6 +309,13 @@ export const moderation = {
   },
 };
 registerActions({
+  'inbox-new': () => {
+    const students = membersOf(communityOf().id).filter((u) => u.role === 'student').sort((a, b) => a.username.localeCompare(b.username));
+    if (!students.length) return toast('There are no active students in this community yet.');
+    openSheet(`<div class="sheet-h"><h3>Start a conversation</h3><button class="icon-btn" data-sheet-close aria-label="Close">${ic('close')}</button></div>
+      <p class="muted" style="font-size:13px">Choose a student to open a private message thread.</p>
+      <div class="list">${students.map((student) => `<a class="li" href="#/leader/inbox/${encodeURIComponent(student.id)}">${avatar(student.username, 40)}<span class="li-t"><b>${usernameHTML(student)}</b><small>Student · ${student.level || ''} Level</small></span>${ic('chevR', 18)}</a>`).join('')}</div>`);
+  },
   'mod-remove': async (el) => {
     const m = cdata().chat.find((x) => x.id === el.dataset.id);
     if (!m || !(await confirmDialog({ title: 'Remove message?', message: 'Everyone will see that a leader removed it.', confirmLabel: 'Remove', danger: true }))) return;

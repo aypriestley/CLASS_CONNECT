@@ -1,5 +1,5 @@
 // Voice notes: real microphone recording when the browser allows it, otherwise a clearly
-// labelled prototype recorder that captures no audio. Audio never leaves the browser.
+// labelled prototype recorder that captures no audio. The chat flow handles private upload on send.
 export class Recorder {
   constructor() {
     this.real = false;

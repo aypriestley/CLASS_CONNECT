@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { guard } from '../server/handlers/_lib.js';
+import authHandler from '../server/handlers/auth.js';
+import { visibleClassData, enforceDmWriteAccess, preservePrivateData } from '../server/handlers/class-data.js';
 const api=readFileSync('api/[...path].js','utf8');
 assert.match(api,/bodyParser:\s*false/,'Raw request body remains available for Paystack webhook signature verification');
 for(const route of ['auth','class-data','cleanup-messages','dm-presence','download-url','github-download','file-download','paystack-webhook','platform-admin','upload-file','vip-payment'])assert.ok(api.includes(`${route}:`)||api.includes(`'${route}':`),`API route ${route} remains dispatched`);
@@ -21,4 +24,23 @@ assert.equal(response.statusCode,200,'Catch-all routes the existing /api/config 
 assert.equal(JSON.parse(response.body).provider,'supabase');
 const {VIP_PLANS}=await import('../server/handlers/_vip.js');
 assert.equal(VIP_PLANS.monthly.amount,100000);assert.equal(VIP_PLANS.yearly.amount,1000000);
+const studentId='11111111111111111111111111111111', leaderId='22222222222222222222222222222222', otherId='33333333333333333333333333333333';
+const student={id:studentId,role:'student',status:'active',communityId:'community-1'};
+const leader={id:leaderId,role:'leader',status:'active',communityId:'community-1',perms:{inbox:true}};
+const oldMessage={id:'m1',senderId:studentId,ts:1,type:'text',text:'Hello'};
+const original={dms:{[studentId]:[oldMessage],[otherId]:[{id:'m2',senderId:otherId,ts:2,type:'text',text:'Private'}]},leaderChat:[{id:'lc1'}]};
+assert.deepEqual(Object.keys(visibleClassData(student,original).dms),[studentId],'Students can only read their own DM thread');
+assert.deepEqual(visibleClassData(student,original).leaderChat,[],'Students cannot read leaders-only chat');
+assert.equal(Object.keys(visibleClassData(leader,original).dms).length,2,'Inbox-authorized leaders can read community DM threads');
+const ownMessage={id:'m3',senderId:studentId,ts:3,type:'text',text:'Saved'};
+enforceDmWriteAccess(student,'community-1',original,{dms:{[studentId]:[oldMessage,ownMessage]}},[student,leader]);
+assert.throws(()=>enforceDmWriteAccess(student,'community-1',original,{dms:{[otherId]:[{id:'m4',senderId:studentId,ts:4,type:'text',text:'Forged'}]}},[student,leader]),/cannot read or change/i);
+assert.deepEqual(preservePrivateData(student,original,{dms:{[studentId]:[oldMessage,ownMessage]}}).dms[otherId],original.dms[otherId],'Student saves preserve every other private thread');
+const leaderMessage={id:'m5',senderId:leaderId,ts:5,type:'text',text:'Reply'};
+enforceDmWriteAccess(leader,'community-1',original,{dms:{[studentId]:[oldMessage,leaderMessage]}},[student,leader]);
+const responseFactory=()=>({headers:{},setHeader(k,v){this.headers[k]=v},end(v){this.body=v}});
+for(let i=0;i<15;i++){const res=responseFactory();await authHandler({method:'POST',headers:{host:'class-connect.test',origin:'https://class-connect.test','x-forwarded-for':'192.0.2.210'},body:{action:'logout'}},res);assert.equal(res.statusCode,200,'Repeated logout remains successful');}
+const limitedReq={method:'POST',headers:{host:'class-connect.test',origin:'https://class-connect.test','x-forwarded-for':'192.0.2.210'}};
+assert.equal(guard(limitedReq,responseFactory(),{max:1}),true,'Logout calls do not consume the auth action bucket');
+const limitedRes=responseFactory();assert.equal(guard(limitedReq,limitedRes,{max:1}),false,'Non-logout auth actions remain rate limited');assert.equal(limitedRes.statusCode,429);
 console.log('Catch-all dispatch and VIP price checks passed.');

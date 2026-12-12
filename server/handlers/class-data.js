@@ -1,4 +1,4 @@
-import { send, guard, readJson, verifyUser, readStoreJson, writeStoreJson, audit } from './_lib.js';
+import { send, guard, readJson, verifyUser, readStoreJson, writeStoreJson, audit, getAccounts } from './_lib.js';
 
 const opened = new Map();
 function removedByManager(actor, previous, next) {
@@ -53,6 +53,57 @@ function mergeSharedData(current = {}, incoming = {}) {
   merged.groups = [...groups.values()];
   return merged;
 }
+const canReadAllDms = (actor) => !!actor && (actor.isAdmin || (actor.role === 'leader' && actor.status === 'active' && (actor.founding || actor.perms?.inbox === true)));
+export function visibleClassData(actor, data = {}) {
+  const visible = { ...data };
+  visible.dms = canReadAllDms(actor) ? { ...(data.dms || {}) } : actor?.role === 'student' ? { ...(data.dms?.[actor.id] ? { [actor.id]: data.dms[actor.id] } : {}) } : {};
+  if (!actor?.isAdmin && !(actor?.role === 'leader' && actor.status === 'active')) visible.leaderChat = [];
+  return visible;
+}
+export function enforceDmWriteAccess(actor, communityId, previous = {}, incoming = {}, accounts = []) {
+  const previousDms = previous.dms || {};
+  const incomingDms = incoming.dms || {};
+  const canWriteAll = canReadAllDms(actor);
+  const accountById = new Map(accounts.map((account) => [account.id, account]));
+  for (const [threadId, messages] of Object.entries(incomingDms)) {
+    if (!Array.isArray(messages)) throw new Error('Invalid private-message thread.');
+    if (!/^[a-f0-9]{32}$/i.test(threadId)) throw new Error('Invalid private-message conversation.');
+    const before = Array.isArray(previousDms[threadId]) ? previousDms[threadId] : [];
+    const beforeById = new Map(before.filter((m) => m?.id).map((m) => [m.id, m]));
+    const changedExisting = messages.filter((m) => m?.id && beforeById.has(m.id) && JSON.stringify(m) !== JSON.stringify(beforeById.get(m.id)));
+    const added = messages.filter((m) => m?.id && !beforeById.has(m.id));
+    if (!canWriteAll && !(actor?.role === 'student' && threadId === actor.id) && (changedExisting.length || added.length || JSON.stringify(messages) !== JSON.stringify(before))) {
+      throw new Error('You cannot read or change that private conversation.');
+    }
+    for (const message of changedExisting) {
+      const old = beforeById.get(message.id);
+      if (!actor?.isAdmin && old.senderId !== actor?.id) throw new Error('You cannot change another person’s private message.');
+    }
+    for (const message of added) {
+      if (message.senderId !== actor?.id) throw new Error('A private message must be sent from your signed-in account.');
+      if (actor.role === 'student') {
+        if (threadId !== actor.id) throw new Error('Students can only send messages in their own conversation.');
+      } else {
+        const target = accountById.get(threadId);
+        if (!canWriteAll || !target || target.role !== 'student' || target.status !== 'active' || target.communityId !== communityId) {
+          throw new Error('You do not have permission to message this student.');
+        }
+      }
+    }
+  }
+}
+export function preservePrivateData(actor, previous = {}, next = {}) {
+  const result = { ...next };
+  if (!canReadAllDms(actor)) {
+    const dms = { ...(previous.dms || {}) };
+    if (actor?.role === 'student' && Array.isArray(next.dms?.[actor.id])) {
+      dms[actor.id] = mergeMessages(previous.dms?.[actor.id], next.dms[actor.id]);
+    }
+    result.dms = dms;
+  }
+  if (!actor?.isAdmin && !(actor?.role === 'leader' && actor.status === 'active')) result.leaderChat = previous.leaderChat || [];
+  return result;
+}
 function enforceMessagePrivileges(actor, previous, next) {
   const vip = !!(actor.isAdmin || actor.vipLifetime || Number(actor.vipUntil || 0) > Date.now());
   const moderator = actor.isAdmin || (actor.role === 'leader' && actor.status === 'active' && (actor.founding || actor.perms?.moderation || actor.perms?.groups));
@@ -96,7 +147,7 @@ export default async function handler(req, res) {
         const k = `${user.id}:${communityId}`;
         if (Date.now() - (opened.get(k) || 0) > 3600000) { opened.set(k, Date.now()); await audit(user, 'open-community', { communityId, name: data.community ? `${data.community.school} · ${data.community.dept} ${data.community.level}L` : '' }); }
       }
-      return send(res, 200, { data: data.data || {}, community: data.community || null, notifications: data.notifications?.[user.id] || [], sha: record.sha || null, updatedAt: data.updatedAt || null });
+      return send(res, 200, { data: visibleClassData(user, data.data || {}), community: data.community || null, notifications: data.notifications?.[user.id] || [], sha: record.sha || null, updatedAt: data.updatedAt || null });
     } catch (e) { return send(res, 503, { error: e.message || 'Could not load class data from Supabase.' }); }
   }
   if (!guard(req, res, { max: 60 })) return;
@@ -110,8 +161,12 @@ export default async function handler(req, res) {
     if (!Array.isArray(input.notifications)) return send(res, 400, { error: 'Invalid notifications.' });
     const path = pathFor(communityId);
     const current = await readStoreJson(path);
+    const previousData = current.data?.data || {};
+    const accounts = await getAccounts();
+    try { enforceDmWriteAccess(user, communityId, previousData, input.data, accounts); } catch (error) { return send(res, 403, { error: error.message }); }
     const expectedSha = String(input.sha || '');
-    if ((current.sha || '') !== expectedSha) input.data = mergeSharedData(current.data?.data || {}, input.data);
+    if ((current.sha || '') !== expectedSha) input.data = mergeSharedData(previousData, input.data);
+    input.data = preservePrivateData(user, previousData, input.data);
     try { enforceLeaderOnlyAreas(user, current.data?.data || {}, input.data); enforceMessagePrivileges(user, current.data?.data || {}, input.data); } catch (error) { return send(res, 403, { error: error.message }); }
     const removed = removedByManager(user, current.data?.data || {}, input.data);
     if (removed.length) await audit(user, 'delete-message', { communityId, count: removed.length, messages: removed.slice(0, 20) });
