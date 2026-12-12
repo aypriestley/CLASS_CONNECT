@@ -21,8 +21,10 @@ export function studentUnread(studentId = me()?.id) {
   return t.filter((m) => m.senderId !== studentId && m.ts > seen).length;
 }
 export function markRead(studentId, who) {
-  const r = (reads()[studentId] ||= {});
-  r[who] = Date.now() + 1;
+  const seen = Number(reads()[studentId]?.[who] || 0);
+  const theirs = (cdata().dms[studentId] || []).some((m) => (who === 'leader' ? m.senderId === studentId : m.senderId !== studentId) && Number(m.ts || 0) > seen);
+  if (!theirs) return; // nothing new: do not rewrite shared data on every poll
+  (reads()[studentId] ||= {})[who] = Date.now() + 1;
 }
 export function dmUnreadForLeader() {
   const u = me();

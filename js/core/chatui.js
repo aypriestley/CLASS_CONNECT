@@ -17,10 +17,10 @@ export function mountChat(root, cfg) {
   const comp = el.querySelector('[data-composer]');
   const pinsEl = el.querySelector('[data-pins]');
   const seen = new Set();
-  const st = { reply: null, atts: [], ghost: false, rec: null, recState: 'idle', text: '', draft: null, loaded: false, sending: false };
+  const st = { reply: null, atts: [], ghost: false, rec: null, recState: 'idle', text: '', draft: null, loaded: false };
   const desktop = () => matchMedia('(min-width:860px)').matches;
   const canUseGhost = () => !!cfg.allowGhost && isVip(S.users.find((u) => u.id === cfg.me?.()));
-  let typingTimer = null, typingActive = false, presencePoll = null, messagePoll = null;
+  let typingTimer = null, typingActive = false, presencePoll = null, messagePoll = null, lastSignature = '';
   const presenceLine = el.querySelector('[data-presence]');
   const typingLine = el.querySelector('[data-typing]');
   const presenceRequest = (body) => fetch('/api/dm-presence', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
@@ -64,15 +64,17 @@ export function mountChat(root, cfg) {
   const refresh = (force = false) => {
     if (!st.loaded) return;
     const near = body.scrollHeight - body.scrollTop - body.clientHeight < 140;
+    lastSignature = signature();
     body.innerHTML = listHTML();
     cfg.getMessages().forEach((m) => seen.add(m.id));
     drawPins();
     if (force || near) body.scrollTop = body.scrollHeight;
   };
+  const signature = () => cfg.getMessages().map((m) => `${m.id}:${m.deleted ? 1 : 0}${m.pinned ? 1 : 0}${m.flagged ? 1 : 0}:${m.editedAt || 0}`).join(',') + '|' + (typeof cfg.readAt === 'function' ? Number(cfg.readAt() || 0) : 0);
   messagePoll = setInterval(() => {
     if (!root.isConnected) { clearInterval(messagePoll); return; }
-    refresh();
-  }, 3000);
+    if (signature() !== lastSignature) refresh(); // redraw only when a message actually changed, so scrolling and selecting are not interrupted
+  }, 2000);
   const pinned = () => cfg.getMessages().filter((m) => m.pinned && !m.deleted);
   function drawPins() {
     const p = pinned();
@@ -89,7 +91,7 @@ export function mountChat(root, cfg) {
 
   /* ---------- composer ---------- */
   const sendMode = () => st.text.trim() || st.atts.length;
-  const sendBtn = () => `<button type="button" class="send-btn" data-c="send" aria-label="Send message" ${!sendMode() || st.sending ? 'disabled' : ''} ${st.sending ? 'aria-busy="true"' : ''}>${ic('send', 20)}</button>`;
+  const sendBtn = () => `<button type="button" class="send-btn" data-c="send" aria-label="Send message" ${!sendMode() ? 'disabled' : ''}>${ic('send', 20)}</button>`;
 
   const drawComposer = () => {
     const replyBar = st.reply ? `<div class="reply-bar"><div class="grow"><b>Replying to ${esc(cfg.who(st.reply).name)}</b><span>${esc(preview(st.reply))}</span></div><button type="button" class="icon-btn sm" data-c="reply-x" aria-label="Cancel reply">${ic('close', 16)}</button></div>` : '';
@@ -106,27 +108,37 @@ export function mountChat(root, cfg) {
 
   /* ---------- sending ---------- */
   const doSend = async () => {
-    if (st.sending) return;
     const text = st.text.trim();
-    if (!text && !st.atts.length) return;
-    st.sending = true;
+    const atts = st.atts.slice();
+    if (!text && !atts.length) return;
     clearTimeout(typingTimer); setTyping(false);
     let replyTo = st.reply?.id || null;
-    const base = () => { const b = { replyTo, ghost: st.ghost && canUseGhost() }; replyTo = null; return b; };
-    try {
-      if (text) await cfg.onSend({ ...base(), type: 'text', text });
-      for (const f of st.atts) await cfg.onSend({ ...base(), type: 'pdf', file: f });
-      st.text = ''; st.atts = []; st.reply = null;
-      drawComposer();
-      refresh(true);
-      comp.querySelector('textarea')?.focus();
-    } catch (error) {
-      toast(error?.message || 'Your message could not be sent. Please try again.', 'err');
-      drawComposer();
-    } finally { st.sending = false; drawComposer(); }
+    const ghost = st.ghost && canUseGhost();
+    const base = () => { const b = { replyTo, ghost }; replyTo = null; return b; };
+    // Like WhatsApp: the message appears and the box clears straight away. Saving carries on in the background.
+    // Each onSend adds its message synchronously, then saves; the save is what we wait for below.
+    const jobs = [];
+    if (text) jobs.push({ kind: 'text', run: cfg.onSend({ ...base(), type: 'text', text }) });
+    for (const f of atts) jobs.push({ kind: 'pdf', file: f, run: cfg.onSend({ ...base(), type: 'pdf', file: f }) });
+    st.text = ''; st.atts = []; st.reply = null;
+    drawComposer();
+    refresh(true);
+    comp.querySelector('textarea')?.focus(); // still inside the tap, so the phone keyboard stays open
+    const results = await Promise.allSettled(jobs.map((j) => j.run));
+    const failed = jobs.filter((_, i) => results[i].status === 'rejected');
+    if (!failed.length) return;
+    // Put back what could not be saved so nothing the person typed is lost.
+    const reason = results.find((r) => r.status === 'rejected')?.reason;
+    toast(reason?.message || 'Your message could not be sent. Please try again.', 'err');
+    if (failed.some((j) => j.kind === 'text') && !st.text) st.text = text;
+    failed.filter((j) => j.kind === 'pdf').forEach((j) => st.atts.push(j.file));
+    drawComposer();
+    refresh();
   };
 
   /* ---------- events ---------- */
+  // Tapping Send must not pull focus out of the box, or the phone keyboard closes after every message.
+  el.addEventListener('mousedown', (e) => { if (e.target.closest('[data-c="send"]')) e.preventDefault(); });
   el.addEventListener('input', (e) => {
     if (e.target.tagName !== 'TEXTAREA') return;
     st.text = e.target.value;

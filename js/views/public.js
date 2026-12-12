@@ -15,7 +15,7 @@ import {
 } from '../core/store.js';
 
 const fld = (name, label, input, hint = '') => `<div class="field" data-field="${name}"><label for="f_${name}">${label}</label>${input}${hint ? `<small class="muted">${hint}</small>` : ''}<small class="err" hidden></small></div>`;
-const top = (back) => `<div class="plain-top"><a class="icon-btn" href="#${back}" aria-label="Back">${ic('back')}</a>${logoFull(34)}${themeToggle()}</div>`;
+const top = (back) => `<div class="plain-top"><a class="icon-btn" href="#${back}" data-back="${back}" aria-label="Back">${ic('back')}</a>${logoFull(34)}${themeToggle()}</div>`;
 const opts = (list, val, ph) => `<option value="">${esc(ph)}</option>${list.map((o) => `<option value="${esc(o.v)}" ${String(o.v) === String(val) ? 'selected' : ''}>${esc(o.l)}</option>`).join('')}`;
 const clearErr = (f) => { f.querySelectorAll('.err').forEach((e) => (e.hidden = true)); f.querySelectorAll('.has-err').forEach((e) => e.classList.remove('has-err')); };
 

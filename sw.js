@@ -1,5 +1,5 @@
 // CLASS CONNECT service worker: precaches the complete first-party app shell.
-const VERSION = 'cc-v18-pwa-install-fix';
+const VERSION = 'cc-v19-chat-back-fix';
 const SHELL = [
   '/',
   '/index.html',
@@ -13,6 +13,7 @@ const SHELL = [
   '/icons/apple-touch-icon.png',
   '/js/app.js',
   '/js/core/chatui.js',
+  '/js/core/chat-persistence.js',
   '/js/core/config.js',
   '/js/core/auth.js',
   '/js/core/dmstate.js',

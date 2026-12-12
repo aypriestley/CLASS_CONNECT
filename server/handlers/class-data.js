@@ -29,6 +29,14 @@ function mergeMessages(current = [], incoming = []) {
   }
   return [...byId.values()].sort((a, b) => Number(a.ts || 0) - Number(b.ts || 0));
 }
+function mergeReadStamps(current = {}, incoming = {}) {
+  const out = {};
+  for (const id of new Set([...Object.keys(current || {}), ...Object.keys(incoming || {})])) {
+    out[id] = {};
+    for (const who of ['leader', 'student']) out[id][who] = Math.max(Number(current?.[id]?.[who] || 0), Number(incoming?.[id]?.[who] || 0));
+  }
+  return out;
+}
 function mergeRecords(current = [], incoming = []) {
   const byId = new Map((Array.isArray(current) ? current : []).filter((item) => item?.id).map((item) => [item.id, item]));
   for (const item of Array.isArray(incoming) ? incoming : []) if (item?.id) byId.set(item.id, item);
@@ -37,9 +45,10 @@ function mergeRecords(current = [], incoming = []) {
 function mergeSharedData(current = {}, incoming = {}) {
   const merged = { ...(current || {}) };
   for (const [key, value] of Object.entries(incoming || {})) {
-    if (key === 'chat' || key === 'leaderChat' || key === 'dms' || key === 'groups') continue;
+    if (key === 'chat' || key === 'leaderChat' || key === 'dms' || key === 'groups' || key === 'dmRead') continue;
     merged[key] = Array.isArray(value) && Array.isArray(current?.[key]) ? mergeRecords(current[key], value) : value;
   }
+  merged.dmRead = mergeReadStamps(current.dmRead, incoming.dmRead);
   merged.chat = mergeMessages(current.chat, incoming.chat);
   merged.leaderChat = mergeMessages(current.leaderChat, incoming.leaderChat);
   merged.dms = { ...(current.dms || {}) };

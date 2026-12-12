@@ -14,11 +14,33 @@ export function match(path) {
   }
   return null;
 }
+// In-app navigation trail, so the Back arrows behave like the phone's Back button
+// instead of pushing the same screens onto the history again (which made Back ping-pong).
+let trail = [];
+let replacing = false;
+function track(path) {
+  if (replacing) { replacing = false; trail[trail.length ? trail.length - 1 : 0] = path; return; }
+  if (trail.length > 1 && trail[trail.length - 2] === path) trail.pop();
+  else if (trail[trail.length - 1] !== path) trail.push(path);
+  if (trail.length > 60) trail = trail.slice(-30);
+}
 export function go(path, { replace = false } = {}) {
   if (here() === path) return rerender();
-  if (replace) location.replace('#' + path);
+  if (replace) { replacing = true; location.replace('#' + path); }
   else location.hash = path;
 }
+/** Go back one screen: use real history when the previous screen is the wanted one, otherwise replace with the parent. */
+export function back(fallback = '/') {
+  const prev = trail[trail.length - 2];
+  if (prev !== undefined && prev === fallback) { history.back(); return; }
+  go(fallback, { replace: true });
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest?.('a[data-back]');
+  if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  back(a.dataset.back);
+});
 export function rerender() {
   const sc = document.querySelector('.main');
   const top = sc ? sc.scrollTop : 0;
@@ -28,6 +50,7 @@ export function rerender() {
 }
 export function start(fn) {
   renderer = fn;
-  addEventListener('hashchange', () => fn(false));
+  trail = [here()];
+  addEventListener('hashchange', () => { track(here()); fn(false); });
   fn(false);
 }

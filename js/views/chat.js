@@ -34,10 +34,10 @@ const newMsg = (extra) => ({ id: uid('m'), senderId: me().id, ts: Date.now(), ..
 
 /* ============ General chat ============ */
 export const chat = {
-  flush: true,
+  flush: true, nav: 'none',
   render() {
     const c = communityOf();
-    const head = `<div class="chat-head"><a class="icon-btn" href="#/chat" aria-label="All chats">${ic('back')}</a>${logoAvatar(40)}<div class="t"><b>${esc(communityName(c))}</b><small>${membersOf(c.id).length} members · General Chat</small></div>
+    const head = `<div class="chat-head"><a class="icon-btn" href="#/chat" data-back="/chat" aria-label="All chats">${ic('back')}</a>${logoAvatar(40)}<div class="t"><b>${esc(communityName(c))}</b><small>${membersOf(c.id).length} members · General Chat</small></div>
       <button class="icon-btn" data-a="chat-info" aria-label="About this chat">${ic('info', 22)}</button></div>`;
     const banner = `<div class="banner" style="margin:0;border-radius:0;font-size:12.5px;padding:8px 14px">${ic('lock', 16)}<span>Text messages only. ${c.features.ghost ? 'VIP members can use Ghost Mode to post anonymously.' : ''}</span></div>`;
     return chatHTML({ head, banner });
@@ -147,7 +147,7 @@ export const contactRep = {
     const rep = classRep();
     const u = me();
     if (!rep) return `<div class="screen">${header({ title: 'Contact Class Representative', back: '/home' })}${empty({ icon: 'crown', title: 'No class representative yet', text: 'This community does not have an active leader yet.' })}</div>`;
-    const head = `<div class="chat-head ${vipUserClass(rep)}"><a class="icon-btn" href="#/home" aria-label="Back">${ic('back')}</a>${avatar(rep.username, 40)}<div class="t"><b>${usernameHTML(rep)}</b><small>${esc(positionOf(rep))} · <span data-presence>Checking status…</span></small><small data-typing class="typing-status" hidden></small></div>
+    const head = `<div class="chat-head ${vipUserClass(rep)}"><a class="icon-btn" href="#/home" data-back="/home" aria-label="Back">${ic('back')}</a>${avatar(rep.username, 40)}<div class="t"><b>${usernameHTML(rep)}</b><small>${esc(positionOf(rep))} · <span data-presence>Checking status…</span></small><small data-typing class="typing-status" hidden></small></div>
       <button class="icon-btn" data-a="rep-profile" aria-label="Representative profile">${ic('user', 22)}</button></div>`;
     const banner = `<div class="banner" style="margin:0;border-radius:0;font-size:12.5px;padding:8px 14px">${ic('lock', 16)}<span>Private channel. Only you and your class leaders can read this. Send receipts and documents as <b>PDF</b>.</span></div>`;
     return chatHTML({ head, banner });
@@ -210,7 +210,7 @@ export const inboxThread = {
   render({ id }) {
     const s = userById(id);
     if (!s || s.role !== 'student' || s.status !== 'active' || s.communityId !== communityOf().id) return `<div class="screen">${header({ title: 'Conversation', back: '/leader/inbox' })}${empty({ icon: 'inbox', title: 'Conversation not found' })}</div>`;
-    const head = `<div class="chat-head ${vipUserClass(s)}"><a class="icon-btn" href="#/leader/inbox" aria-label="Back to inbox">${ic('back')}</a>${avatar(s.username, 40)}<div class="t"><b>${usernameHTML(s)}</b><small>Student · ${s.level} Level · <span data-presence>Checking status…</span></small><small data-typing class="typing-status" hidden></small></div></div>`;
+    const head = `<div class="chat-head ${vipUserClass(s)}"><a class="icon-btn" href="#/leader/inbox" data-back="/leader/inbox" aria-label="Back to inbox">${ic('back')}</a>${avatar(s.username, 40)}<div class="t"><b>${usernameHTML(s)}</b><small>Student · ${s.level} Level · <span data-presence>Checking status…</span></small><small data-typing class="typing-status" hidden></small></div></div>`;
     return chatHTML({ head, banner: '' });
   },
   mount(root, { id }) {
@@ -253,11 +253,11 @@ export const inboxThread = {
 
 /* ============ Leaders-only lounge ============ */
 export const lounge = {
-  flush: true,
+  flush: true, nav: 'none',
   render() {
     const c = communityOf();
     const n = S.users.filter((x) => x.communityId === c.id && x.role === 'leader' && x.status === 'active').length;
-    const head = `<div class="chat-head"><a class="icon-btn" href="#/leader" aria-label="Back">${ic('back')}</a><span class="li-ic" style="background:var(--teal);color:#fff">${ic('lock', 20)}</span><div class="t"><b>Leaders only</b><small>${n} verified leaders · hidden from students</small></div></div>`;
+    const head = `<div class="chat-head"><a class="icon-btn" href="#/leader" data-back="/leader" aria-label="Back">${ic('back')}</a><span class="li-ic" style="background:var(--teal);color:#fff">${ic('lock', 20)}</span><div class="t"><b>Leaders only</b><small>${n} verified leaders · hidden from students</small></div></div>`;
     return chatHTML({ head, banner: `<div class="banner" style="margin:0;border-radius:0;font-size:12.5px;padding:8px 14px">${ic('shield', 16)}<span>Visible only to approved leaders of ${esc(communityName(c))}. Pending applicants and students cannot see this.</span></div>` });
   },
   mount(root) {
@@ -339,22 +339,24 @@ export const chatHub = {
 };
 
 export const groupChat = {
-  flush: true,
+  flush: true, nav: 'none',
   render({ id }) {
     const g = grpOf(id);
     if (!g || !canSee(g)) return `<div class="screen">${header({ title: 'Group', back: '/chat' })}${empty({ icon: 'users', title: 'Group not found', text: 'It may have been deleted, or you are not a member.' })}</div>`;
     const n = g.members === 'all' ? membersOf(communityOf().id).length : (g.members || []).length + 1;
-    const head = `<div class="chat-head"><a class="icon-btn" href="#/chat" aria-label="All chats">${ic('back')}</a>${avatar(g.name, 40)}<div class="t"><b>${esc(g.name)}</b><small>${n} members${g.desc ? ' · ' + esc(g.desc) : ''}</small></div>${can('groups') ? `<button class="icon-btn" data-a="grp-manage" data-id="${g.id}" aria-label="Group settings">${ic('sliders', 22)}</button>` : ''}</div>`;
+    const head = `<div class="chat-head"><a class="icon-btn" href="#/chat" data-back="/chat" aria-label="All chats">${ic('back')}</a>${avatar(g.name, 40)}<div class="t"><b>${esc(g.name)}</b><small>${n} members${g.desc ? ' · ' + esc(g.desc) : ''}</small></div>${can('groups') ? `<button class="icon-btn" data-a="grp-manage" data-id="${g.id}" aria-label="Group settings">${ic('sliders', 22)}</button>` : ''}</div>`;
     return chatHTML({ head, banner: '' });
   },
   mount(root, { id }) {
-    const g = grpOf(id);
-    if (!g || !canSee(g)) return;
+    if (!grpOf(id) || !canSee(grpOf(id))) return;
     const u = me(); const c = communityOf();
-    const aud = (t) => canSee(g, t);
+    // Always read the group fresh: every sync replaces the group objects, so a captured one goes stale and loses messages.
+    const live = () => grpOf(id) || { id, name: '', messages: [], members: [] };
+    const g = new Proxy({}, { get: (_, k) => live()[k] });
+    const aud = (t) => canSee(live(), t);
     mountChat(root, {
       key: 'group:' + id,
-      getMessages: () => g.messages,
+      getMessages: () => live().messages,
       emptyTitle: 'No messages yet', emptyText: `Say hello to ${g.name}.`,
       allowVoice: false, allowPdf: false, allowGhost: false,
       fileVisibility: 'group', fileGroupId: id,
@@ -363,8 +365,8 @@ export const groupChat = {
       who: (m) => { const s = userById(m.senderId); return { mine: m.senderId === u.id, name: s?.username || 'Member', role: rolePart(s), user: s }; },
       removedText: (m) => (m.removedBy ? 'Removed by a leader' : 'This message was deleted'),
       onSend: async (p) => {
-        const m = await appendMessageAndPersist(g.messages, newMsg(p), saveState, 'Your message could not be saved. Check your connection and try again.');
-        mentions(m, g.messages, c, '/chat/g/' + id, aud);
+        const m = await appendMessageAndPersist(live().messages, newMsg(p), saveState, 'Your message could not be saved. Check your connection and try again.');
+        mentions(m, live().messages, c, '/chat/g/' + id, aud);
         void saveState();
       },
       menu: (m) => {

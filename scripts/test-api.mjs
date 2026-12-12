@@ -31,13 +31,13 @@ const chatSource=readFileSync('js/views/chat.js','utf8');
 const chatUiSource=readFileSync('js/core/chatui.js','utf8');
 assert.doesNotMatch(chatUiSource,/Recorder|toggleVoice|data-c="mic"|aria-label="Play voice note"/,'Chat UI no longer exposes audio recording or playback');
 assert.doesNotMatch(chatSource,/allowVoice:\s*true/,'No chat screen enables voice sending');
-for(const expression of [/appendMessageAndPersist\(d\.chat/,/appendMessageAndPersist\(g\.messages/,/appendMessageAndPersist\(d\.leaderChat/])assert.match(chatSource,expression,'Every shared chat type persists messages before reporting success');
+for(const expression of [/appendMessageAndPersist\(d\.chat/,/appendMessageAndPersist\(live\(\)\.messages/,/appendMessageAndPersist\(d\.leaderChat/])assert.match(chatSource,expression,'Every shared chat type persists messages before reporting success');
 assert.match(chatUiSource,/canUseGhost\(\)/,'Ghost Mode is gated by VIP status in the chat composer');
 const pwaSource=readFileSync('js/core/pwa.js','utf8');
 assert.match(pwaSource,/beforeinstallprompt/,'PWA captures native install prompts');
 assert.match(pwaSource,/navigator\.serviceWorker\.register\('\/sw\.js'\)/,'PWA registers its service worker');
 assert.doesNotMatch(pwaSource,/addEventListener\('load'/,'PWA setup does not wait for a load event that may have already fired');
-assert.match(readFileSync('sw.js','utf8'),/cc-v18-pwa-install-fix/,'PWA cache version changes when install assets change');
+assert.match(readFileSync('sw.js','utf8'),/cc-v19-chat-back-fix/,'PWA cache version changes when install assets change');
 const authSource=readFileSync('js/core/auth.js','utf8');
 const signOutSource=authSource.slice(authSource.indexOf('export async function signOutAccount()'));
 assert.ok(signOutSource.indexOf('await saveState()')>=0&&signOutSource.indexOf('await saveState()')<signOutSource.indexOf("api('logout')"),'Logout flushes class data before clearing the session');
@@ -166,3 +166,12 @@ const limitedReq={method:'POST',headers:{host:'class-connect.test',origin:'https
 assert.equal(guard(limitedReq,responseFactory(),{max:1}),true,'Logout calls do not consume the auth action bucket');
 const limitedRes=responseFactory();assert.equal(guard(limitedReq,limitedRes,{max:1}),false,'Non-logout auth actions remain rate limited');assert.equal(limitedRes.statusCode,429);
 console.log('Catch-all dispatch and VIP price checks passed.');
+
+// Regression checks for the chat and Back-button fixes.
+assert.match(chatSource,/getMessages:\s*\(\)\s*=>\s*live\(\)\.messages/,'Group chat reads its messages fresh after every sync');
+assert.doesNotMatch(chatSource,/getMessages:\s*\(\)\s*=>\s*g\.messages/,'Group chat never holds a stale group object');
+assert.match(chatUiSource,/still inside the tap/,'Sending clears the box immediately and keeps the keyboard open');
+assert.match(readFileSync('js/core/router.js','utf8'),/export function back\(/,'Back arrows use the in-app navigation trail');
+assert.match(readFileSync('js/core/ui.js','utf8'),/popstate/,'The phone Back button closes open sheets');
+assert.match(readFileSync('sw.js','utf8'),/chat-persistence\.js/,'Service worker caches the chat persistence module');
+console.log('Chat and Back-button regression checks passed.');

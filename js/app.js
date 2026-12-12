@@ -80,7 +80,7 @@ function guard(path, route) {
 }
 
 function render() {
-  closeAllSheets();
+  closeAllSheets(!!arguments[0]);
   const path = here();
   const m = match(path);
   if (!m) { app.innerHTML = `<div class="plain"><div class="plain-in">${empty({ icon: 'alert', title: 'Page not found', text: 'That screen does not exist.', action: '<a class="btn primary" href="#/">Go home</a>' })}</div></div>`; return; }

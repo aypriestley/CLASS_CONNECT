@@ -31,7 +31,7 @@ export const skeleton = (n = 4) =>
   `<div class="skel-list" aria-busy="true" aria-label="Loading">${Array.from({ length: n }, () => '<div class="skel"><i></i><div><b></b><b></b></div></div>').join('')}</div>`;
 
 export const header = ({ title, sub = '', back = '', actions = '' }) =>
-  `<header class="topbar">${back ? `<a class="icon-btn" href="#${back}" aria-label="Back">${ic('back')}</a>` : ''}
+  `<header class="topbar">${back ? `<a class="icon-btn" href="#${back}" data-back="${back}" aria-label="Back">${ic('back')}</a>` : ''}
     <div class="topbar-t"><h1>${esc(title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</div>
     <div class="topbar-a">${actions}</div></header>`;
 
@@ -90,20 +90,25 @@ export function toast(msg, kind = '') {
 
 /* ---------- sheets / dialogs ---------- */
 const stack = [];
+// Each open sheet owns one history entry, so the phone's Back button closes the sheet instead of leaving the screen.
+let pendingPops = 0;
+const pushSheetEntry = () => { try { history.pushState({ ccSheet: true }, ''); return true; } catch { return false; } };
 export function openSheet(inner, { onClose, wide = false } = {}) {
   const ov = document.createElement('div');
   ov.className = 'overlay';
   ov.innerHTML = `<div class="sheet ${wide ? 'wide' : ''}" role="dialog" aria-modal="true">${inner}</div>`;
   document.body.appendChild(ov);
   document.body.classList.add('no-scroll');
+  const entry = pushSheetEntry();
   const api = {
     el: ov.firstElementChild,
-    close() {
+    close({ fromPop = false, silent = false } = {}) {
       const i = stack.indexOf(api);
       if (i < 0) return;
       stack.splice(i, 1);
       ov.remove();
       if (!stack.length) document.body.classList.remove('no-scroll');
+      if (entry && !fromPop && !silent) { pendingPops++; history.back(); }
       onClose?.();
     },
   };
@@ -115,7 +120,19 @@ export function openSheet(inner, { onClose, wide = false } = {}) {
   return api;
 }
 export const closeTopSheet = () => stack[stack.length - 1]?.close();
-export const closeAllSheets = () => [...stack].reverse().forEach((s) => s.close());
+/** Closes every sheet. On a screen change the history entries stay and popstate skips them; on a re-render of the same screen they are removed. */
+export function closeAllSheets(sameScreen = false) {
+  const n = stack.length;
+  if (!n) return;
+  [...stack].reverse().forEach((s) => s.close({ silent: true }));
+  if (sameScreen) { pendingPops++; history.go(-n); }
+}
+addEventListener('popstate', (e) => {
+  if (pendingPops > 0) { pendingPops--; return; }
+  if (stack.length) { stack[stack.length - 1].close({ fromPop: true }); return; }
+  // Landed on a sheet entry whose sheet is already gone (the screen changed underneath it): step over it.
+  if (e.state?.ccSheet) history.back();
+});
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTopSheet(); });
 
 export function confirmDialog({ title, message, confirmLabel = 'Confirm', danger = false }) {
