@@ -88,5 +88,6 @@
       "path": "/api/cleanup-messages",
       "schedule": "0 2 * * *"
     }
-  ]
+  ],
+  "outputDirectory": "."
 }
