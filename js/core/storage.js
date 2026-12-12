@@ -32,6 +32,8 @@ function normalizeData(raw) {
     d[key] = d[key].map((item) => ({ ...item, attachments: Array.isArray(item?.attachments) ? item.attachments : [] }));
   }
   d.assignments = d.assignments.map((item) => ({ ...item, replies: Array.isArray(item?.replies) ? item.replies : [] }));
+  d.groups = d.groups.map((group) => ({ ...group, members: group?.members === 'all' ? 'all' : (Array.isArray(group?.members) ? group.members : []), messages: Array.isArray(group?.messages) ? group.messages : [] }));
+  for (const [id, messages] of Object.entries(d.dms)) d.dms[id] = Array.isArray(messages) ? messages : [];
   return d;
 }
 
@@ -109,6 +111,9 @@ export async function saveState() {
     remoteSha = result.sha || remoteSha;
     lastServerSnapshot = raw;
     last = raw;
+    // The server may have merged another user's messages into this save.
+    // Reload the canonical record so this browser does not keep a stale snapshot.
+    await pullRemote(user, { force: true });
   } catch (error) {
     console.warn('Supabase class data save failed:', error.message);
     if (!warned) { warned = true; import('./ui.js').then((ui) => ui.toast('Your latest changes could not be saved to Supabase. Check your connection.', 'err')); }

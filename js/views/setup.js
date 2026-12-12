@@ -5,6 +5,7 @@ import { go, rerender } from '../core/router.js';
 import { registerActions, confirmDialog, toast, fieldErr } from '../core/ui.js';
 import { registerForms } from '../core/events.js';
 import { S, me, communityOf, cdata, communityName, logout, notify, levelsInDept } from '../core/store.js';
+import { publishCommunity } from '../core/auth.js';
 
 const TOTAL = 6;
 const DEFAULT_CATS = [
@@ -113,11 +114,17 @@ registerActions({
   'setup-publish': async () => {
     const c = communityOf();
     if (!(await confirmDialog({ title: 'Publish community?', message: `Students can join ${communityName(c)} immediately after you publish.`, confirmLabel: 'Publish Community' }))) return;
-    c.status = 'published';
-    c.setupStep = TOTAL;
-    notify([me().id], { type: 'info', title: 'Community published', body: `${communityName(c)} is live. Share it with your classmates.`, route: '/leader' });
-    toast('Community published!', 'ok');
-    go('/leader', { replace: true });
+    const previous = { status: c.status, setupStep: c.setupStep };
+    c.status = 'published'; c.setupStep = TOTAL;
+    try {
+      await publishCommunity(c.id, TOTAL);
+      notify([me().id], { type: 'info', title: 'Community published', body: `${communityName(c)} is live. Share it with your classmates.`, route: '/leader' });
+      toast('Community published!', 'ok');
+      go('/leader', { replace: true });
+    } catch (error) {
+      c.status = previous.status; c.setupStep = previous.setupStep;
+      toast(error.message || 'The community could not be published. Please try again.', 'err');
+    }
   },
 });
 

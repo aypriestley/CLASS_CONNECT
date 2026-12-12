@@ -142,6 +142,21 @@ async function handler(req,res) {
    if(!isLead||!cid||!db.accounts.some(a=>a.communityId===cid))return send(res,403,{error:'Only an approved leader can share an invite for their community.'});
    return send(res,200,{code:inviteCode(cid),communityId:cid});
   }
+  if(action==='publish-community'){
+   const actor=db.accounts[index];
+   const cid=String(input.communityId||actor.communityId||'');
+   const authorised=actor.isAdmin || (actor.role==='leader'&&actor.status==='active'&&actor.communityId===cid&&(actor.founding||actor.perms?.settings));
+   if(!authorised)return send(res,403,{error:'Only the founding leader or platform administrator can publish this community.'});
+   const step=Math.max(1,Math.min(6,Number(input.setupStep)||6));
+   for(const account of db.accounts){
+    if(account.communityId===cid&&account.role==='leader'){
+     account.communityStatus='published';
+     account.setupStep=step;
+    }
+   }
+   await writeDb(db.accounts);
+   return send(res,200,{ok:true,communityId:cid,status:'published',setupStep:step});
+  }
   if(action==='set-recovery'){
    const actor=db.accounts[index];
    const candidate=Buffer.from(await scrypt(String(input.password||''),actor.salt,64));const stored=Buffer.from(actor.passwordHash,'hex');

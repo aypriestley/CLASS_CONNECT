@@ -18,6 +18,41 @@ function messagesFrom(data) {
   (data.groups || []).forEach((g) => add(g.messages));
   return out;
 }
+function mergeMessages(current = [], incoming = []) {
+  const byId = new Map((Array.isArray(current) ? current : []).filter((m) => m?.id).map((m) => [m.id, m]));
+  for (const message of Array.isArray(incoming) ? incoming : []) {
+    if (!message?.id) continue;
+    const old = byId.get(message.id);
+    if (!old) byId.set(message.id, message);
+    else if (message.deleted && !old.deleted) byId.set(message.id, message);
+    else if (!old.deleted && (!message.editedAt || Number(message.editedAt) >= Number(old.editedAt || 0))) byId.set(message.id, message);
+  }
+  return [...byId.values()].sort((a, b) => Number(a.ts || 0) - Number(b.ts || 0));
+}
+function mergeRecords(current = [], incoming = []) {
+  const byId = new Map((Array.isArray(current) ? current : []).filter((item) => item?.id).map((item) => [item.id, item]));
+  for (const item of Array.isArray(incoming) ? incoming : []) if (item?.id) byId.set(item.id, item);
+  return [...byId.values()];
+}
+function mergeSharedData(current = {}, incoming = {}) {
+  const merged = { ...(current || {}) };
+  for (const [key, value] of Object.entries(incoming || {})) {
+    if (key === 'chat' || key === 'leaderChat' || key === 'dms' || key === 'groups') continue;
+    merged[key] = Array.isArray(value) && Array.isArray(current?.[key]) ? mergeRecords(current[key], value) : value;
+  }
+  merged.chat = mergeMessages(current.chat, incoming.chat);
+  merged.leaderChat = mergeMessages(current.leaderChat, incoming.leaderChat);
+  merged.dms = { ...(current.dms || {}) };
+  for (const [id, thread] of Object.entries(incoming.dms || {})) merged.dms[id] = mergeMessages(current.dms?.[id], thread);
+  const groups = new Map((Array.isArray(current.groups) ? current.groups : []).filter((g) => g?.id).map((g) => [g.id, { ...g, messages: mergeMessages([], g.messages) }]));
+  for (const group of Array.isArray(incoming.groups) ? incoming.groups : []) {
+    if (!group?.id) continue;
+    const old = groups.get(group.id);
+    groups.set(group.id, old ? { ...old, ...group, messages: mergeMessages(old.messages, group.messages) } : { ...group, messages: mergeMessages([], group.messages) });
+  }
+  merged.groups = [...groups.values()];
+  return merged;
+}
 function enforceMessagePrivileges(actor, previous, next) {
   const vip = !!(actor.isAdmin || actor.vipLifetime || Number(actor.vipUntil || 0) > Date.now());
   const moderator = actor.isAdmin || (actor.role === 'leader' && actor.status === 'active' && (actor.founding || actor.perms?.moderation || actor.perms?.groups));
@@ -76,7 +111,7 @@ export default async function handler(req, res) {
     const path = pathFor(communityId);
     const current = await readStoreJson(path);
     const expectedSha = String(input.sha || '');
-    if ((current.sha || '') !== expectedSha) return send(res, 409, { error: 'Class data changed on another device. Refreshing the latest class data is required.', conflict: true });
+    if ((current.sha || '') !== expectedSha) input.data = mergeSharedData(current.data?.data || {}, input.data);
     try { enforceLeaderOnlyAreas(user, current.data?.data || {}, input.data); enforceMessagePrivileges(user, current.data?.data || {}, input.data); } catch (error) { return send(res, 403, { error: error.message }); }
     const removed = removedByManager(user, current.data?.data || {}, input.data);
     if (removed.length) await audit(user, 'delete-message', { communityId, count: removed.length, messages: removed.slice(0, 20) });
