@@ -1,5 +1,5 @@
 // Supabase is the shared source of truth for class content. Browser storage is only an offline cache.
-import { S, emit } from './store.js';
+import { S, blankData, emit } from './store.js';
 import { makePdfUrl } from './util.js';
 import { uploadRemote, remoteUrl } from './remote.js';
 import { remoteOn, loadConfig } from './config.js';
@@ -14,6 +14,27 @@ const communityFor = (user) => user.communityId ? (S.communities.find((c) => c.i
 const snapshotFor = (user) => JSON.stringify({ communityId: user.communityId || null, community: communityFor(user), data: user.communityId ? (S.data[user.communityId] || {}) : {}, notifications: S.notifs[user.id] || [] }, replacer);
 const remotePath = (cid) => `/api/class-data?communityId=${encodeURIComponent(cid)}`;
 
+function normalizeCommunity(raw, user) {
+  const c = raw && typeof raw === 'object' ? raw : {};
+  return {
+    ...c,
+    id: c.id || user?.communityId || '',
+    courses: Array.isArray(c.courses) && c.courses.length ? c.courses : ['General'],
+    features: { questions: true, answers: true, announcements: true, ghost: true, reviewAnswers: true, ...(c.features || {}) },
+  };
+}
+
+function normalizeData(raw) {
+  const d = { ...blankData(), ...(raw && typeof raw === 'object' ? raw : {}) };
+  for (const key of Object.keys(blankData())) if (!Array.isArray(d[key]) && key !== 'dms') d[key] = [];
+  if (!d.dms || typeof d.dms !== 'object' || Array.isArray(d.dms)) d.dms = {};
+  for (const key of ['announcements', 'assignments', 'questions', 'answers']) {
+    d[key] = d[key].map((item) => ({ ...item, attachments: Array.isArray(item?.attachments) ? item.attachments : [] }));
+  }
+  d.assignments = d.assignments.map((item) => ({ ...item, replies: Array.isArray(item?.replies) ? item.replies : [] }));
+  return d;
+}
+
 async function pullRemote(user, { force = false } = {}) {
   if (!remoteOn() || !user?.communityId || syncing) return false;
   syncing = true;
@@ -21,13 +42,17 @@ async function pullRemote(user, { force = false } = {}) {
     const response = await fetch(remotePath(user.communityId), { credentials: 'include', cache: 'no-store' });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || 'Could not load shared class data.');
-    const serverSnapshot = JSON.stringify({ communityId: user.communityId, community: result.community || communityFor(user), data: result.data || {}, notifications: result.notifications || [] }, replacer);
+    const community = normalizeCommunity(result.community || communityFor(user), user);
+    const data = normalizeData(result.data);
+    const notifications = Array.isArray(result.notifications) ? result.notifications : [];
+    const serverSnapshot = JSON.stringify({ communityId: user.communityId, community, data, notifications }, replacer);
     const localSnapshot = snapshotFor(user);
     const localHasUnsavedChanges = !!lastServerSnapshot && localSnapshot !== lastServerSnapshot;
     if (force || !localHasUnsavedChanges) {
-      S.data[user.communityId] = result.data && typeof result.data === 'object' ? result.data : {};
-      if (result.community && typeof result.community === 'object') { const i = S.communities.findIndex((c) => c.id === user.communityId); if (i >= 0) S.communities[i] = result.community; else S.communities.push(result.community); }
-      S.notifs[user.id] = Array.isArray(result.notifications) ? result.notifications : [];
+      S.data[user.communityId] = data;
+      const i = S.communities.findIndex((c) => c.id === user.communityId);
+      if (i >= 0) S.communities[i] = { ...S.communities[i], ...community }; else S.communities.push(community);
+      S.notifs[user.id] = notifications;
       remoteSha = result.sha || null;
       lastServerSnapshot = snapshotFor(user);
       try { localStorage.setItem(cacheKey(user), lastServerSnapshot); } catch {}
@@ -54,7 +79,7 @@ export async function loadState() {
     if (!raw) return;
     const parsed = JSON.parse(raw);
     if (parsed?.communityId !== (user.communityId || null) || !parsed.data || typeof parsed.data !== 'object') return;
-    if (user.communityId) S.data[user.communityId] = parsed.data;
+    if (user.communityId) S.data[user.communityId] = normalizeData(parsed.data);
     S.notifs[user.id] = Array.isArray(parsed.notifications) ? parsed.notifications : (S.notifs[user.id] || []);
     last = raw;
   } catch {}
