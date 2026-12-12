@@ -35,7 +35,31 @@ export async function readStoreJson(path){
 }
 export async function writeStoreJson(path,data,sha,message='CLASS CONNECT data update'){
  if(path.endsWith('/accounts.json')){await saveAccounts(accountRows(data));return;}
- const cm=path.match(/communities\/([a-f0-9-]+)\.json$/i);if(cm){const id=cm[1],c=data.community||{};const prior=await rest('cc_community_data',`community_id=eq.${encodeURIComponent(id)}&select=updated_at`);if(sha&&prior?.[0]?.updated_at!==sha)throw new Error('409 data changed');await rest('cc_communities','on_conflict=id',{method:'POST',headers:{prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify([{id,school_id:c.schoolId||null,department_id:c.deptId||null,school_name:c.school||'Unknown',department_name:c.dept||'Unknown',level:Number(c.level||0),status:c.status||'setup',founder_id:c.founderId||null,community_data:c}])});await rest('cc_community_data','on_conflict=community_id',{method:'POST',headers:{prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify([{community_id:id,data:data.data||{},notifications:{},updated_by:data.updatedBy||null,updated_at:new Date().toISOString()}])});const notes=data.notifications&&typeof data.notifications==='object'?data.notifications:{};for(const [userId,list] of Object.entries(notes)){await rest('cc_notifications',`community_id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(userId)}`,{method:'DELETE'});if(Array.isArray(list)&&list.length)await rest('cc_notifications','',{method:'POST',headers:{prefer:'return=minimal'},body:JSON.stringify(list.slice(0,500).map(notification=>({user_id:userId,community_id:id,notification_data:notification,is_read:!!notification?.read}))) });}return;}
+ const cm=path.match(/communities\/([a-f0-9-]+)\.json$/i);
+ if(cm){
+  const id=cm[1],c=data.community||{};
+  const monotonicTime=Math.max(Date.now(),Number.isFinite(Date.parse(sha||''))?Date.parse(sha)+1:0);
+  const updatedAt=new Date(monotonicTime).toISOString();
+  const row={community_id:id,data:data.data||{},notifications:{},updated_by:data.updatedBy||null,updated_at:updatedAt};
+  let saved;
+  if(sha){
+   // The timestamp predicate is the compare-and-swap: unlike a read-then-upsert,
+   // PostgREST updates only one row if nobody has saved since our read.
+   saved=await rest('cc_community_data',`community_id=eq.${encodeURIComponent(id)}&updated_at=eq.${encodeURIComponent(sha)}&select=community_id`,{method:'PATCH',headers:{prefer:'return=representation'},body:JSON.stringify(row)});
+  }else{
+   // Insert once; if another request created the row first, force the caller to
+   // reload/merge rather than silently replacing that first message.
+   saved=await rest('cc_community_data','on_conflict=community_id',{method:'POST',headers:{prefer:'resolution=ignore-duplicates,return=representation'},body:JSON.stringify([row])});
+  }
+  if(!Array.isArray(saved)||saved.length!==1)throw new Error('409 data changed');
+  await rest('cc_communities','on_conflict=id',{method:'POST',headers:{prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify([{id,school_id:c.schoolId||null,department_id:c.deptId||null,school_name:c.school||'Unknown',department_name:c.dept||'Unknown',level:Number(c.level||0),status:c.status||'setup',founder_id:c.founderId||null,community_data:c}])});
+  const notes=data.notifications&&typeof data.notifications==='object'?data.notifications:{};
+  for(const [userId,list] of Object.entries(notes)){
+   await rest('cc_notifications',`community_id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(userId)}`,{method:'DELETE'});
+   if(Array.isArray(list)&&list.length)await rest('cc_notifications','',{method:'POST',headers:{prefer:'return=minimal'},body:JSON.stringify(list.slice(0,500).map(notification=>({user_id:userId,community_id:id,notification_data:notification,is_read:!!notification?.read}))) });
+  }
+  return;
+ }
  const pm=path.match(/presence\/([a-f0-9-]+)\/([a-f0-9-]+)\.json$/i);if(pm){await rest('cc_dm_presence','on_conflict=community_id,user_id',{method:'POST',headers:{prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify([{community_id:pm[1],user_id:pm[2],presence_data:data,updated_at:new Date().toISOString()}])});return;}
  if(path.endsWith('/files.json')){const rows=accountRows(data);for(const r of rows){const key=r.key||r.file_key;const obj=objectPath(key);if(!obj)continue;await rest('cc_files','on_conflict=file_key',{method:'POST',headers:{prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify([{file_key:key,community_id:r.community_id,owner_id:r.owner_id,storage_path:r.storage_path||r.repo_path,file_kind:r.file_kind||obj.kind,mime_type:r.content_type||'application/octet-stream',byte_size:Number(r.byte_size||1),visibility:r.visibility||'community',thread_user:r.thread_user||null,group_id:r.group_id||null}])});}return;}
  throw new Error(`Unsupported application data collection: ${path}`);

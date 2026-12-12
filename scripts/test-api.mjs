@@ -78,18 +78,33 @@ const mockAccounts=[
   {id:leaderId,username:'leader',role:'leader',status:'active',is_admin:false,community_id:liveCommunityId,account_data:{founding:true,perms:{inbox:true}}},
 ];
 let storedCommunity={community_id:liveCommunityId,data:{chat:[],leaderChat:[],dms:{}},updated_by:null,updated_at:new Date(Date.now()-5000).toISOString()};
+let classDataReadBarrier=null;
 process.env.SUPABASE_URL='https://supabase.test';
 process.env.SUPABASE_SERVICE_ROLE_KEY='test-service-role-key-0123456789';
 process.env.AUTH_SECRET='test-auth-secret-0123456789-abcdef';
-const mockResponse=(body=[],status=200)=>({ok:status>=200&&status<300,status,text:async()=>body.length?JSON.stringify(body):''});
+const mockResponse=(body=[],status=200)=>({ok:status>=200&&status<300,status,text:async()=>body===null||body===undefined?'':JSON.stringify(body)});
 globalThis.fetch=async(input,options={})=>{
   const url=new URL(String(input));
   const table=url.pathname.split('/').pop();
   const method=options.method||'GET';
   if(table==='cc_accounts')return mockResponse(mockAccounts);
   if(table==='cc_community_data'){
-    if(method==='GET')return mockResponse(storedCommunity?[storedCommunity]:[]);
-    if(method==='POST'){storedCommunity=JSON.parse(options.body)[0];return mockResponse([]);}
+    if(method==='GET'){
+      const snapshot=storedCommunity?structuredClone(storedCommunity):null;
+      if(classDataReadBarrier){const barrier=classDataReadBarrier;barrier.readers++;if(barrier.readers===2){classDataReadBarrier=null;barrier.release();}await barrier.promise;}
+      return mockResponse(snapshot?[snapshot]:[]);
+    }
+    if(method==='PATCH'){
+      const expected=url.searchParams.get('updated_at')?.replace(/^eq\./,'');
+      if(!storedCommunity||storedCommunity.updated_at!==expected)return mockResponse([]);
+      storedCommunity={...storedCommunity,...JSON.parse(options.body)};
+      return mockResponse([{community_id:storedCommunity.community_id}]);
+    }
+    if(method==='POST'){
+      if(storedCommunity)return mockResponse([]);
+      storedCommunity=JSON.parse(options.body)[0];
+      return mockResponse([storedCommunity]);
+    }
   }
   if(table==='cc_communities')return mockResponse([]);
   if(table==='cc_notifications')return mockResponse([]);
@@ -109,16 +124,35 @@ try{
   assert.equal(studentWrite.status,200,'A valid student chat/DM write is accepted by the class-data API');
   assert.equal(storedCommunity.data.chat.length,1,'General chat reaches the Supabase-backed store');
   assert.equal(storedCommunity.data.dms[studentId].length,1,'A student DM reaches the Supabase-backed store');
+  let releaseReads;
+  classDataReadBarrier={readers:0,promise:new Promise(resolve=>{releaseReads=resolve;}),release:()=>releaseReads()};
+  const raceSha=storedCommunity.updated_at;
+  const raceGeneral={id:'race-general',senderId:studentId,ts:14,type:'text',text:'Concurrent general chat'};
+  const raceInbox={id:'race-inbox',senderId:studentId,ts:15,type:'text',text:'Concurrent inbox message'};
+  const raceCommunity={id:liveCommunityId,school:'Test',dept:'CS',level:100,status:'published'};
+  const raceDataA={...structuredClone(storedCommunity.data),chat:[...storedCommunity.data.chat,raceGeneral]};
+  const raceDataB={...structuredClone(storedCommunity.data),dms:{...storedCommunity.data.dms,[studentId]:[...storedCommunity.data.dms[studentId],raceInbox]}};
+  const racePayloadA={communityId:liveCommunityId,community:raceCommunity,data:raceDataA,notifications:[],sha:raceSha};
+  const racePayloadB={communityId:liveCommunityId,community:raceCommunity,data:raceDataB,notifications:[],sha:raceSha};
+  const raceResults=await Promise.all([invokeClassData(studentId,'POST',racePayloadA),invokeClassData(studentId,'POST',racePayloadB)]);
+  assert.deepEqual(raceResults.map(r=>r.status).sort(),[200,409],'Concurrent writes to the same Supabase row cannot both overwrite one another');
+  const rejectedRace=raceResults[0].status===409?racePayloadA:racePayloadB;
+  const retryRace=await invokeClassData(studentId,'POST',rejectedRace);
+  assert.equal(retryRace.status,200,'A stale client can retry after the server merges the latest shared data');
+  assert.ok(storedCommunity.data.chat.some(m=>m.id===raceGeneral.id),'A concurrent General Chat message survives a competing inbox save');
+  assert.ok(storedCommunity.data.dms[studentId].some(m=>m.id===raceInbox.id),'A concurrent inbox message survives a competing General Chat save');
+  const savedChatBeforeGhost=storedCommunity.data.chat.length;
   const ghostWrite=await invokeClassData(studentId,'POST',{communityId:liveCommunityId,community:{id:liveCommunityId,school:'Test',dept:'CS',level:100,status:'published'},data:{...storedCommunity.data,chat:[...storedCommunity.data.chat,{id:'api-ghost-test',senderId:studentId,ts:13,type:'text',text:'Anonymous',ghost:true}]},notifications:[],sha:storedCommunity.updated_at});
   assert.equal(ghostWrite.status,403,'The class-data API rejects a non-VIP Ghost Mode message');
   assert.match(ghostWrite.body.error,/Ghost Mode is a VIP feature/);
-  assert.equal(storedCommunity.data.chat.length,1,'A rejected non-VIP Ghost Mode message is not persisted');
+  assert.equal(storedCommunity.data.chat.length,savedChatBeforeGhost,'A rejected non-VIP Ghost Mode message is not persisted');
   const leaderReply={id:'leader-dm-test',senderId:leaderId,ts:12,type:'text',text:'Reply test'};
-  const leaderWrite=await invokeClassData(leaderId,'POST',{communityId:liveCommunityId,community:{id:liveCommunityId,school:'Test',dept:'CS',level:100,status:'published'},data:{...storedCommunity.data,dms:{[studentId]:[studentDm,leaderReply]}},notifications:[],sha:storedCommunity.updated_at});
+  const leaderWrite=await invokeClassData(leaderId,'POST',{communityId:liveCommunityId,community:{id:liveCommunityId,school:'Test',dept:'CS',level:100,status:'published'},data:{...storedCommunity.data,dms:{[studentId]:[...storedCommunity.data.dms[studentId],leaderReply]}},notifications:[],sha:storedCommunity.updated_at});
   assert.equal(leaderWrite.status,200,'An inbox-authorized leader can reply to the student thread');
   const studentRead=await invokeClassData(studentId,'GET',undefined,{communityId:liveCommunityId});
   assert.equal(studentRead.status,200,'The student can reload shared class data');
-  assert.equal(studentRead.body.data.dms[studentId].length,2,'The student receives the saved leader reply on read-back');
+  assert.equal(studentRead.body.data.dms[studentId].length,3,'The student receives the saved leader reply and concurrent inbox message on read-back');
+  assert.ok(studentRead.body.data.dms[studentId].some(m=>m.id===leaderReply.id),'The leader inbox reply reaches the student on read-back');
   assert.deepEqual(Object.keys(studentRead.body.data.dms),[studentId],'The API still hides every other student DM thread');
 }finally{
   globalThis.fetch=savedEnv.fetch;
