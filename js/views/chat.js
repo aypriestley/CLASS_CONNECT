@@ -39,7 +39,7 @@ export const chat = {
     const c = communityOf();
     const head = `<div class="chat-head"><a class="icon-btn" href="#/chat" aria-label="All chats">${ic('back')}</a>${logoAvatar(40)}<div class="t"><b>${esc(communityName(c))}</b><small>${membersOf(c.id).length} members · General Chat</small></div>
       <button class="icon-btn" data-a="chat-info" aria-label="About this chat">${ic('info', 22)}</button></div>`;
-    const banner = `<div class="banner" style="margin:0;border-radius:0;font-size:12.5px;padding:8px 14px">${ic('lock', 16)}<span>Text messages only. ${c.features.ghost ? 'Everyone can use Ghost Mode to post anonymously.' : ''}</span></div>`;
+    const banner = `<div class="banner" style="margin:0;border-radius:0;font-size:12.5px;padding:8px 14px">${ic('lock', 16)}<span>Text messages only. ${c.features.ghost ? 'VIP members can use Ghost Mode to post anonymously.' : ''}</span></div>`;
     return chatHTML({ head, banner });
   },
   mount(root) {
@@ -125,7 +125,7 @@ registerActions({
     openSheet(`<div class="sheet-h"><h3>${esc(communityName(c))}</h3><button class="icon-btn" data-sheet-close aria-label="Close">${ic('close')}</button></div>
     <div class="kv"><span>School</span><span>${esc(c.school)}</span></div><div class="kv"><span>Members</span><span>${membersOf(c.id).length}</span></div>
     <div class="kv"><span>Allowed content</span><span>Text messages</span></div>
-    <div class="kv"><span>Ghost Mode</span><span>${c.features.ghost ? 'Enabled' : 'Disabled'}</span></div>
+    <div class="kv"><span>Ghost Mode</span><span>${c.features.ghost ? 'VIP feature' : 'Disabled'}</span></div>
     <p class="muted" style="font-size:13px;margin-top:10px">Stickers, images and videos are not supported anywhere in CLASS CONNECT. Send PDFs privately to your class representative.</p>
     <div class="sheet-actions"><button class="btn primary" data-sheet-close>Close</button></div>`);
   },

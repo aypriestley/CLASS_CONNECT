@@ -106,7 +106,7 @@ export function preservePrivateData(actor, previous = {}, next = {}) {
   if (!actor?.isAdmin && !(actor?.role === 'leader' && actor.status === 'active')) result.leaderChat = previous.leaderChat || [];
   return result;
 }
-function enforceMessagePrivileges(actor, previous, next) {
+export function enforceMessagePrivileges(actor, previous, next) {
   const vip = !!(actor.isAdmin || actor.vipLifetime || Number(actor.vipUntil || 0) > Date.now());
   const moderator = actor.isAdmin || (actor.role === 'leader' && actor.status === 'active' && (actor.founding || actor.perms?.moderation || actor.perms?.groups));
   const before = new Map(messagesFrom(previous || {}).filter(m => m?.id).map(m => [m.id, m]));
@@ -114,9 +114,11 @@ function enforceMessagePrivileges(actor, previous, next) {
     if (!message?.id) continue;
     const old = before.get(message.id);
     if (!old) {
+      if (message.ghost && !(vip && message.senderId === actor.id)) throw new Error('Ghost Mode is a VIP feature.');
       if (message.pinned && !(vip && message.senderId === actor.id) && !moderator) throw new Error('Only VIP members can pin their own messages.');
       continue;
     }
+    if (!old.ghost && message.ghost && !(vip && message.senderId === actor.id)) throw new Error('Ghost Mode is a VIP feature.');
     const textChanged = String(old.text || '') !== String(message.text || '') || Number(old.editedAt || 0) !== Number(message.editedAt || 0);
     if (textChanged && !(vip && message.senderId === actor.id && message.type === 'text')) throw new Error('Only VIP members can edit their own text messages.');
     if (!!old.pinned !== !!message.pinned && !(vip && message.senderId === actor.id) && !moderator) throw new Error('Only VIP members can pin their own messages.');

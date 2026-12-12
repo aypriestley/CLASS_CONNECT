@@ -19,6 +19,7 @@ export function mountChat(root, cfg) {
   const seen = new Set();
   const st = { reply: null, atts: [], ghost: false, rec: null, recState: 'idle', text: '', draft: null, loaded: false, sending: false };
   const desktop = () => matchMedia('(min-width:860px)').matches;
+  const canUseGhost = () => !!cfg.allowGhost && isVip(S.users.find((u) => u.id === cfg.me?.()));
   let typingTimer = null, typingActive = false, presencePoll = null, messagePoll = null;
   const presenceLine = el.querySelector('[data-presence]');
   const typingLine = el.querySelector('[data-typing]');
@@ -92,11 +93,11 @@ export function mountChat(root, cfg) {
 
   const drawComposer = () => {
     const replyBar = st.reply ? `<div class="reply-bar"><div class="grow"><b>Replying to ${esc(cfg.who(st.reply).name)}</b><span>${esc(preview(st.reply))}</span></div><button type="button" class="icon-btn sm" data-c="reply-x" aria-label="Cancel reply">${ic('close', 16)}</button></div>` : '';
-    const ghostNote = st.ghost && cfg.allowGhost ? `<div class="ghost-note">${ic('ghost', 20)}<div><b>Ghost Mode is on</b><br><small>You appear as ${esc(cfg.ghostName())}. Leaders with permission can identify you.</small></div></div>` : '';
+    const ghostNote = st.ghost && canUseGhost() ? `<div class="ghost-note">${ic('ghost', 20)}<div><b>Ghost Mode is on</b><br><small>You appear as ${esc(cfg.ghostName())}. Leaders with permission can identify senders.</small></div></div>` : '';
     const att = st.atts.length ? `<div class="attach-bar stack">${st.atts.map((a) => pdfChip(a, { removable: true })).join('')}</div>` : '';
     registerAtts(st.atts);
     comp.innerHTML = `${replyBar}${ghostNote}${att}<div class="composer-row">
-      ${cfg.allowGhost ? `<button type="button" class="tool-btn ${st.ghost ? 'on' : ''}" data-c="ghost" aria-pressed="${st.ghost}" aria-label="Toggle Ghost Mode">${ic('ghost', 22)}</button>` : ''}
+      ${cfg.allowGhost ? `<button type="button" class="tool-btn ${st.ghost && canUseGhost() ? 'on' : ''}" data-c="ghost" aria-pressed="${st.ghost && canUseGhost()}" aria-label="${canUseGhost() ? 'Toggle Ghost Mode' : 'Ghost Mode is a VIP feature'}" title="${canUseGhost() ? 'Ghost Mode' : 'VIP feature'}">${ic(canUseGhost() ? 'ghost' : 'lock', 22)}</button>` : ''}
       ${cfg.allowPdf ? `<button type="button" class="tool-btn" data-c="attach" aria-label="Attach PDF document" title="Attach PDF (PDF only)">${ic('clip', 22)}</button>` : ''}
       <textarea rows="1" maxlength="2000" placeholder="${esc(cfg.placeholder || 'Type a message…')}" aria-label="Message">${esc(st.text)}</textarea>
       <span data-sendslot>${sendBtn()}</span></div>
@@ -111,7 +112,7 @@ export function mountChat(root, cfg) {
     st.sending = true;
     clearTimeout(typingTimer); setTyping(false);
     let replyTo = st.reply?.id || null;
-    const base = () => { const b = { replyTo, ghost: st.ghost && !!cfg.allowGhost }; replyTo = null; return b; };
+    const base = () => { const b = { replyTo, ghost: st.ghost && canUseGhost() }; replyTo = null; return b; };
     try {
       if (text) await cfg.onSend({ ...base(), type: 'text', text });
       for (const f of st.atts) await cfg.onSend({ ...base(), type: 'pdf', file: f });
@@ -156,7 +157,10 @@ export function mountChat(root, cfg) {
     }
     if (c === 'send') return doSend();
     if (c === 'reply-x') { st.reply = null; return drawComposer(); }
-    if (c === 'ghost') { st.ghost = !st.ghost; drawComposer(); toast(st.ghost ? 'Ghost Mode on. You are anonymous to other students.' : 'Ghost Mode off.'); return; }
+    if (c === 'ghost') {
+      if (!canUseGhost()) return toast('Ghost Mode is a VIP feature. Upgrade to unlock anonymous posting.', 'err');
+      st.ghost = !st.ghost; drawComposer(); toast(st.ghost ? 'Ghost Mode on. You are anonymous to other students.' : 'Ghost Mode off.'); return;
+    }
     if (c === 'attach') {
       const r = await pickPdf({ visibility: cfg.fileVisibility || 'community', threadUser: cfg.fileThreadUser, groupId: cfg.fileGroupId });
       if (!r) return;

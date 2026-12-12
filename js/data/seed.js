@@ -44,7 +44,7 @@ export function seedExample() {
   );
   d.info.push(
     { id: uid('i'), title: 'Contacting your class representative', body: 'Use Contact Class Representative on the Home screen. Messages are private. Send receipts and documents as PDF.' },
-    { id: uid('i'), title: 'How General Chat works', body: 'Text messages only. Turn on Ghost Mode to post anonymously; leaders with permission can identify senders.' },
+    { id: uid('i'), title: 'How General Chat works', body: 'Text messages only. VIP members can turn on Ghost Mode to post anonymously; leaders with permission can identify senders.' },
   );
   d.announcements.push(
     { id: uid('a'), title: 'Welcome to the example community', body: 'This is how a pinned announcement looks. Leaders can attach PDFs, pin, edit and delete announcements.', ts: ago(2 * HOUR), pinned: true, by: ada.id, attachments: [] },
