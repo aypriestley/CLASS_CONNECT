@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-export const env=(k,f='')=>process.env[k]||f;
+export const env=(k,f='')=>String(process.env[k] ?? f ?? '');
 export const provider=()=>'supabase';
 export const MAX_BYTES={pdf:2.5*1024*1024,voice:2.5*1024*1024};
 const bucket='class-connect-files';
