@@ -1,5 +1,5 @@
 // Shared UI building blocks: toasts, sheets, confirmation dialogs, generic forms, PDF preview.
-import { ic, vipGem, vipSpark, leaderGem } from './icons.js';
+import { ic, leaderGem } from './icons.js';
 import { esc, pickPdf, fmtSize, initials, colorFor } from './util.js';
 import { attUrl as resolveAtt } from './storage.js';
 
@@ -12,8 +12,8 @@ export const richText = (t = '') => esc(t).replace(/@(Anonymous \d{3}|[A-Za-z0-9
 
 export const badge = (text, kind = '') => `<span class="badge ${kind}">${esc(text)}</span>`;
 
-/** Consistent public name: approved leaders receive the diamond marker; students never do. */
-export const isVip = (u) => !!(u?.isAdmin || u?.vipLifetime || Number(u?.vipUntil || 0) > Date.now() || Number(u?.globalVipUntil || 0) > Date.now());
+/** Consistent public name: only leaders (and the administrator) get the diamond. VIP members get the word VIP written under their name. */
+export const isVip = (u) => !!(u?.isAdmin || u?.vipLifetime || Number(u?.vipUntil || 0) > Date.now());
 export const vipStyleOf = (u) => ['aurora','royal','ember','starlight'].includes(u?.vipStyle) ? u.vipStyle : 'aurora';
 export const vipUserClass = (u) => isVip(u) ? `vip-user-card vip-${vipStyleOf(u)}` : '';
 export const usernameHTML = (u) => {

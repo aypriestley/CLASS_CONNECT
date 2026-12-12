@@ -8,6 +8,21 @@ import { dmUnreadForLeader } from './dmstate.js';
 
 const pendingCount = () => S.users.filter((u) => u.communityId === me()?.communityId && u.role === 'leader' && u.status === 'pending').length;
 
+/** Reminds paying VIP members before their membership ends, and once after it has ended. */
+function vipReminder(u) {
+  if (!u || u.isAdmin || u.vipLifetime) return '';
+  const until = Number(u.vipUntil || 0);
+  if (!until) return '';
+  const left = until - Date.now();
+  const day = 86400000;
+  if (left > 0 && left <= 7 * day) {
+    const n = Math.ceil(left / day);
+    return `<div class="banner wn vip-expired-notice">${ic('sparkle', 18)}<span><b>Your VIP ends in ${n} day${n === 1 ? '' : 's'}.</b> Extend it to keep your VIP label and glass interface.</span><a class="btn orange sm" href="#/vip">Extend VIP</a></div>`;
+  }
+  if (left <= 0 && left > -30 * day) return `<div class="banner wn vip-expired-notice">${ic('sparkle', 18)}<span><b>Your VIP has ended.</b> Renew to get your VIP label and glass interface back.</span><a class="btn orange sm" href="#/vip">Renew VIP</a></div>`;
+  return '';
+}
+
 export function studentTabs() {
   return [
     { href: '/home', label: 'Home', icon: 'home', m: ['/home'] },
@@ -97,10 +112,10 @@ export function shell(view, inner, path) {
       })
       .join('')}`)
     .join('');
-  return `<div class="shell ${u && (u.isAdmin || u.vipLifetime || Number(u.vipUntil || 0) > Date.now() || Number(u.globalVipUntil || 0) > Date.now()) ? `vip-experience vip-${u.vipStyle || 'aurora'}` : ''}">
+  return `<div class="shell ${u && (u.isAdmin || u.vipLifetime || Number(u.vipUntil || 0) > Date.now() ) ? `vip-experience vip-${u.vipStyle || 'aurora'}` : ''}">
     <aside class="side">${logoFull(34, true)}${side}
       <button type="button" class="side-user ${vipUserClass(u)}" data-a="profile-menu" aria-label="Profile and settings">${avatar(u.username, 38)}<div class="grow"><b>${usernameHTML(u)}</b><span>${isLeader(u) ? esc(positionOf(u)) : 'Student'}${c ? ' · ' + c.level + 'L' : ''}</span></div></button></aside>
-    <main class="main" id="main">${S.sandbox ? `<div class="mode-banner" role="status">${ic('info', 18)}<span>Example mode: sample data, nothing is saved.</span><button class="btn sm" data-a="exit-example">Exit example</button></div>` : ''}${u && Number(u.globalVipUntil || 0) > 0 && Number(u.globalVipUntil) <= Date.now() && !u.vipLifetime && Number(u.vipUntil || 0) <= Date.now() && !u.isAdmin ? `<div class="banner wn vip-expired-notice">${ic('sparkles',18)}<span><b>Your free VIP experience has ended.</b> Subscribe to keep your premium interface, VIP username and premium message design.</span><a class="btn orange sm" href="#/vip">Get VIP</a></div>` : ''}<div class="screen ${view.flush ? 'flush' : ''}">${inner}</div></main>
+    <main class="main" id="main">${S.sandbox ? `<div class="mode-banner" role="status">${ic('info', 18)}<span>Example mode: sample data, nothing is saved.</span><button class="btn sm" data-a="exit-example">Exit example</button></div>` : ''}${vipReminder(u)}${u?.isAdmin && c ? `<div class="mode-banner" role="status">${ic('shield', 18)}<span>Managing <b>${esc(c.school)} · ${esc(c.dept)} ${c.level}L</b> as platform manager.</span><button class="btn sm" data-a="admin-switch">Switch community</button></div>` : ''}<div class="screen ${view.flush ? 'flush' : ''}">${inner}</div></main>
     ${showBottom ? `<nav class="bottom" aria-label="Primary">${tabs
       .map((t) => `<a class="${on(t, path) ? 'on' : ''}" href="#${t.href}"><span class="ni">${ic(t.icon, 22)}</span><span>${t.label}</span>${t.badge ? `<span class="dot">${t.badge}</span>` : ''}</a>`)
       .join('')}</nav>` : ''}

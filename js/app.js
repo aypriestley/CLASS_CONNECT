@@ -45,7 +45,7 @@ async function boot() {
 // [pattern, view, access]  access: 'public' | 'auth' | 'student' | 'leader'
 setRoutes([
   ['/', pub.landing, 'public'], ['/account-type', pub.accountType, 'public'], ['/register/student', pub.registerStudent, 'public'],
-  ['/register/leader', pub.registerLeader, 'public'], ['/login', pub.loginView, 'public'], ['/directory', pub.directory, 'any'],
+  ['/register/leader', pub.registerLeader, 'public'], ['/login', pub.loginView, 'public'], ['/forgot', pub.forgot, 'public'], ['/join/:code', pub.joinByCode, 'public'], ['/directory', pub.directory, 'any'],
   ['/status', pub.status, 'applicant'], ['/setup', setup, 'founder'],
   ['/home', home, 'student'], ['/contact-rep', msg.contactRep, 'student'],
   ['/chat', msg.chatHub, 'member'], ['/chat/general', msg.chat, 'member'], ['/chat/g/:id', msg.groupChat, 'member'],

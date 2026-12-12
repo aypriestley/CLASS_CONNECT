@@ -1,8 +1,8 @@
-import { env, send, guard, readJson, verifyUser, readStoreJson, writeStoreJson, deleteCommunity, removeAccount, setPlatformSetting } from './_lib.js';
+import { env, send, guard, readJson, verifyUser, readStoreJson, writeStoreJson, deleteCommunity, removeAccount, setPlatformSetting, audit, listAudit } from './_lib.js';
 
 const accountPath = 'class-connect-data/accounts.json';
 const communityPath = (id) => `class-connect-data/communities/${id}.json`;
-const safeAccount = (a) => { const { passwordHash, salt, vipPaymentRefs, ...v } = a; return v; };
+const safeAccount = (a) => { const { passwordHash, salt, vipPaymentRefs, recoveryHash, recoverySalt, ...v } = a; return v; };
 const activityItems = (data, accounts, community) => {
   const users = new Map(accounts.map((a) => [a.id, a.username]));
   const out = [];
@@ -27,6 +27,7 @@ export default async function handler(req, res) {
         const leader = accounts.find(a => a.communityId === requestedCommunity && (a.role === 'leader' || a.isAdmin));
         const community = record.data?.community || { id: requestedCommunity, school: leader?.school || '', dept: leader?.dept || '', level: leader?.level || 0 };
         const members = accounts.filter(a => a.communityId === requestedCommunity);
+        await audit(actor, 'inspect-community', { communityId: requestedCommunity, name: `${community.school} · ${community.dept} ${community.level}L` });
         return send(res, 200, { community, accounts: members.map(safeAccount), activity: activityItems(record.data?.data || {}, members, community) });
       }
       const leaders = accounts.filter((a) => (a.role === 'leader' || a.isAdmin) && a.communityId);
@@ -44,32 +45,22 @@ export default async function handler(req, res) {
         activity.push(...communityActivity);
       }
       activity.sort((a, b) => b.ts - a.ts);
-      return send(res, 200, { accounts: accounts.map(safeAccount), communities, activity: activity.slice(0, 100) });
+      return send(res, 200, { accounts: accounts.map(safeAccount), communities, activity: activity.slice(0, 100), audit: await listAudit(100) });
     }
     if (!guard(req, res, { max: 20 })) return;
     const input = await readJson(req, 20000);
-    if (input.action === 'start-global-vip-trial') {
-      const days = Number(input.days);
-      if (!Number.isInteger(days) || days < 1 || days > 30) return send(res, 400, { error: 'Choose a platform-wide VIP trial between 1 and 30 days.' });
-      const accountDb = await readStoreJson(accountPath);
-      const accounts = Array.isArray(accountDb.data?.accounts) ? accountDb.data.accounts : [];
-      const until = Date.now() + days * 86400000;
-      await setPlatformSetting('global_vip_trial', { active: true, ends_at: new Date(until).toISOString(), days });
-      for (const account of accounts) {
-        if (account.isAdmin || String(account.username || '').toLowerCase() === 'aypriestley') continue;
-        account.globalVipUntil = until;
-        account.globalVipTrialStartedAt = Date.now();
-      }
-      await writeStoreJson(accountPath, { version: 1, accounts }, accountDb.sha, `Platform-wide VIP trial activated for ${days} days`);
-      return send(res, 200, { ok: true, days, until, affectedAccounts: accounts.length });
-    }
+    if (input.action === 'start-global-vip-trial') return send(res, 410, { error: 'Platform-wide VIP trials are turned off. VIP and its glass interface are only for VIP members.' });
     if (input.action === 'grant-vip') {
       const accountDb = await readStoreJson(accountPath);
       const accounts = Array.isArray(accountDb.data?.accounts) ? accountDb.data.accounts : [];
       const username = String(input.username || '').trim();
       const duration = String(input.duration || '');
-      if (!/^[A-Za-z0-9]{3,20}$/.test(username)) return send(res, 400, { error: 'Enter a valid username using 3–20 letters and numbers.' });
-      const target = accounts.find((a) => String(a.username || '').toLowerCase() === username.toLowerCase());
+      if (!input.userId && !/^[A-Za-z0-9]{3,20}$/.test(username)) return send(res, 400, { error: 'Enter a valid username using 3–20 letters and numbers.' });
+      const userId = String(input.userId || '');
+      const matches = accounts.filter((a) => String(a.username || '').toLowerCase() === username.toLowerCase());
+      // The same username can exist in different schools/courses, so a specific account can be chosen by id.
+      if (!userId && matches.length > 1) return send(res, 409, { error: `${matches.length} accounts use that username in different schools or courses. Press "Give VIP" next to the exact account in the list below.` });
+      const target = userId ? accounts.find((a) => a.id === userId) : matches[0];
       if (!target) return send(res, 404, { error: 'No account was found with that username.' });
       if (target.isAdmin || String(target.username || '').toLowerCase() === 'aypriestley') {
         target.vipLifetime = true;
@@ -92,6 +83,7 @@ export default async function handler(req, res) {
       }
       target.vipStyle = ['aurora', 'royal', 'ember', 'starlight'].includes(target.vipStyle) ? target.vipStyle : 'aurora';
       await writeStoreJson(accountPath, { version: 1, accounts }, accountDb.sha, `Founding administrator granted VIP to ${target.username}`);
+      await audit(actor, 'grant-vip', { userId: target.id, username: target.username, community: `${target.school || ''} · ${target.dept || ''} ${target.level || ''}L`, lifetime: !!target.vipLifetime, until: Number(target.vipUntil || 0) });
       return send(res, 200, { ok: true, username: target.username, vipLifetime: !!target.vipLifetime, vipUntil: Number(target.vipUntil || 0) });
     }
     if (input.action === 'remove-account') {
@@ -104,6 +96,7 @@ export default async function handler(req, res) {
       if (target.isAdmin || String(target.username || '').toLowerCase() === 'aypriestley') return send(res, 403, { error: 'The founding administrator account is protected.' });
       const remaining = accounts.filter(a => a.id !== id);
       await removeAccount(id);
+      await audit(actor, 'delete-account', { userId: id, username: target.username, community: `${target.school || ''} · ${target.dept || ''} ${target.level || ''}L`, reason: String(input.reason || 'impersonation or misuse').slice(0, 200) });
       return send(res, 200, { ok: true, username: target.username });
     }
     if (input.action === 'remove-community') {
@@ -116,6 +109,7 @@ export default async function handler(req, res) {
       if (remaining.length === accounts.length) return send(res, 404, { error: 'That community was not found.' });
       await Promise.all(remaining.length===accounts.length?[]:accounts.filter(a=>a.communityId===cid).map(a=>removeAccount(a.id)));
       await deleteCommunity(cid);
+      await audit(actor, 'delete-community', { communityId: cid, accounts: accounts.filter(a => a.communityId === cid).length });
       return send(res, 200, { ok: true });
     }
     if (input.action === 'remove-course') {
@@ -131,6 +125,7 @@ export default async function handler(req, res) {
       community.courses = courses.filter((x) => x !== course);
       record.data.community = community;
       await writeStoreJson(communityPath(cid), record.data, record.sha, 'Platform administrator removed invalid course');
+      await audit(actor, 'remove-course', { communityId: cid, course });
       return send(res, 200, { ok: true });
     }
     return send(res, 400, { error: 'Unknown platform administration action.' });

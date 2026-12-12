@@ -34,8 +34,8 @@ export async function activateVerifiedVipTransaction(tx) {
 }
 
 export function publicVipAccount(account) {
-  const { passwordHash, salt, vipPaymentRefs, ...safe } = account;
-  return safe;
+  const { passwordHash, salt, vipPaymentRefs, recoveryHash, recoverySalt, email, ...safe } = account;
+  return { ...safe, hasRecovery: !!recoveryHash };
 }
 
 export async function verifyPaystackReference(reference) {

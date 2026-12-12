@@ -1,13 +1,13 @@
 // Public screens: landing, account type, registration (student + leader), login, application status, school directory.
-import { ic, logoFull, logoMark, vipGem } from '../core/icons.js';
+import { ic, logoFull, logoMark } from '../core/icons.js';
 import { esc, ago } from '../core/util.js';
 import { go, rerender } from '../core/router.js';
-import { registerActions, fieldErr, confirmDialog, toast } from '../core/ui.js';
+import { registerActions, fieldErr, confirmDialog, toast, openSheet } from '../core/ui.js';
 import { registerForms, registerChanges, registerInputs } from '../core/events.js';
 import { themeToggle } from '../core/theme.js';
 import { installButton } from '../core/pwa.js';
 import { enterExample } from '../core/sandbox.js';
-import { signUpAccount, signInAccount, signOutAccount, authConfigured, authStatusMessage, resubmitLeaderApplication } from '../core/auth.js';
+import { signUpAccount, signInAccount, signOutAccount, authConfigured, authStatusMessage, resubmitLeaderApplication, resolveInvite, resetPassword } from '../core/auth.js';
 import {
   S, LEVELS, POSITIONS, me, communityOf, findCommunity, logout,
   membersOf, positionOf, communityName, cleanName, schoolMatch, deptMatch, joinableSchools, joinableDepts, joinableLevels, registeredSchools, registeredDepts, registeredLevels,
@@ -35,7 +35,6 @@ const authNotice = () => !authConfigured()
 export const landing = {
   shell: 'plain',
   render() {
-    const sample = (style, label) => `<div class="vip-show vip-${style}"><small class="cap">${label}</small><span class="vip-name ${style} vip-${style}">${vipGem(16)}<span class="vip-text">YourName</span><span class="vip-tag" aria-hidden="true">VIP</span></span><div class="msg vip-user-card vip-${style}" style="max-width:100%"><div class="bubble" style="cursor:default"><div class="b-text">This is how a VIP message looks to everyone in the chat.</div></div></div></div>`;
     return `<div class="landing">
     <svg class="swoosh" viewBox="0 0 620 320" aria-hidden="true"><path class="sw1" d="M0 250C140 270 330 230 470 130S600 20 620 0V320H0z"/><path class="sw2" d="M0 285C160 300 340 250 490 150 560 100 600 60 620 36V80C560 130 470 200 360 250S120 310 0 310z"/><path class="sw3" d="M0 310C150 322 330 285 470 205 540 165 590 130 620 100V130C540 190 450 250 330 290S100 330 0 330z"/></svg>
     <header class="landing-top">${logoFull(40)}<div class="row">${themeToggle()}${installButton('btn outline sm', 'Install App')}<a class="btn primary sm" href="#/login">Log In</a></div></header>
@@ -51,8 +50,6 @@ export const landing = {
       <div class="ph-tiles"><div><span>${ic('chat', 18)}</span>Chat</div><div><span>${ic('book', 18)}</span>Resources</div><div><span>${ic('clipboard', 18)}</span>Tasks</div><div><span>${ic('calendar', 18)}</span>Timetable</div><div><span>${ic('info', 18)}</span>Class Info</div><div><span>${ic('megaphone', 18)}</span>News</div></div>
       <div class="ph-msg"><span>Reminder: timetable updated</span><span class="me">Thanks, got it</span></div></div></div>
     </main>
-    <section class="land-sec"><h2>VIP: a distinctive identity for your messages</h2><p>VIP members choose a look that everyone in the class can see: a decorative username, an insignia and a distinctive message container. They can also edit and pin their own messages. Everyone gets the same polished app.</p>
-      <div class="vip-showcase">${sample('aurora', 'Aurora')}${sample('royal', 'Royal')}${sample('ember', 'Ember')}${sample('starlight', 'Starlight')}</div></section>
     <footer class="land-foot"><span>Suggestions or complaints? <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a></span><span>Platform managed by the founding administrator, aypriestley</span></footer></div>`;
   },
 };
@@ -61,7 +58,7 @@ registerActions({
     import('../core/ui.js').then(({ openSheet }) => {
       const s = openSheet(`<div class="sheet-h"><h3>Explore an example</h3><button class="icon-btn" data-sheet-close aria-label="Close">${ic('close')}</button></div>
       <p class="muted">See how CLASS CONNECT works with a made-up sample community. It runs in a separate sandbox: nothing is saved, nothing is shared and it never appears in the real school directory.</p>
-      <div class="stack" style="margin-top:14px"><button class="btn primary block" data-role="student">${ic('cap', 18)} View as a student</button><button class="btn outline block" data-role="leader">${ic('crown', 18)} View as a Founding Leader</button></div>`);
+      <div class="stack" style="margin-top:14px"><button class="btn primary block" data-role="student">${ic('cap', 18)} Join a community (example)</button><button class="btn outline block" data-role="leader">${ic('crown', 18)} View as a Founding Leader</button></div>`);
       s.el.addEventListener('click', (e) => { const b = e.target.closest('[data-role]'); if (!b) return; s.close(); enterExample(b.dataset.role); go(b.dataset.role === 'leader' ? '/leader' : '/home', { replace: true }); });
     });
   },
@@ -71,10 +68,10 @@ registerActions({
 export const accountType = {
   shell: 'plain',
   render() {
-    return authWrap(aside('Join your class, <em>not just a group chat.</em>', 'Pick the account that matches your role. An account is either a Student or a Leader, never both.'), `${top('/')}<h1 class="page-t">Create account</h1><p class="page-s">Choose your account type</p>
-    <div class="choice-grid"><a class="choice" href="#/register/student"><span class="choice-ic">${ic('cap', 32)}</span><span>Student</span><small>Join an existing community</small></a>
-    <a class="choice or" href="#/register/leader"><span class="choice-ic">${ic('crown', 32)}</span><span>Leader</span><small>Create or manage a community</small></a></div>
-    <p class="steps-note">${ic('info', 18)}<span>One account is either a Student or a Leader. To hold both roles you need two separate usernames.</span></p>
+    return authWrap(aside('Join your class, <em>not just a group chat.</em>', 'Lead a class by registering as a leader, or join a community a leader has already created. Each person can only have one account.'), `${top('/')}<h1 class="page-t">Create account</h1><p class="page-s">How do you want to start?</p>
+    <div class="choice-grid"><a class="choice" href="#/register/student"><span class="choice-ic">${ic('cap', 32)}</span><span>Join a community</span><small>Choose from communities leaders have already created</small></a>
+    <a class="choice or" href="#/register/leader"><span class="choice-ic">${ic('crown', 32)}</span><span>Register as a leader</span><small>Create a community or apply to lead one</small></a></div>
+    <p class="steps-note">${ic('info', 18)}<span>Each person can only have one account.</span></p>
     <p class="auth-foot">Already have an account? <a href="#/login">Log in</a></p>${supportLine()}`);
   },
 };
@@ -99,11 +96,12 @@ export const registerStudent = {
   shell: 'plain',
   render() {
     const none = registeredSchools().length === 0;
-    return authWrap(aside('Find your class and <em>get connected.</em>', 'Students join communities that class leaders have already created.'), `${top('/account-type')}<h1 class="page-t">Student registration</h1><p class="page-s">Join your class community</p>${authNotice()}
-    ${none ? `<div class="card empty" style="margin-bottom:14px"><span class="empty-ic">${ic('globe', 28)}</span><h3>No communities yet</h3><p>Students can only join communities that class leaders have created. Ask your class representative to register as a leader first, or register as one if that is you.</p><a class="btn orange sm" href="#/register/leader">Register as a leader</a></div>` : `
+    return authWrap(aside('Find your class and <em>get connected.</em>', 'Pick your school, department and level from communities that class leaders have already created.'), `${top('/account-type')}<h1 class="page-t">Join a community</h1><p class="page-s">Only communities created by leaders can be joined</p>${authNotice()}
+    ${none ? `<div class="card empty" style="margin-bottom:14px"><span class="empty-ic">${ic('globe', 28)}</span><h3>No communities yet</h3><p>You can only join communities that class leaders have created. Ask your class representative to register as a leader first, or register as a leader if that is you.</p><a class="btn orange sm" href="#/register/leader">Register as a leader</a></div>` : `
     <form data-form="register-student" novalidate>
       ${fld('username', 'Username', '<input id="f_username" name="username" maxlength="20" pattern="[A-Za-z0-9]{3,20}" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="e.g. JohnDoe">', '3–20 letters and numbers only.')}
             <div id="sel">${studentSelects()}</div><div id="match">${studentPanel()}</div>
+      ${fld('email', 'Email', '<input id="f_email" name="email" type="email" maxlength="120" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="you@example.com">', 'Used to recover your account. One email = one account.')}
       ${pwField('Create a password')}
       <button class="btn primary block" type="submit" >Join Community</button></form>`}
     <p class="auth-foot">Already registered? <a href="#/login">Log in</a></p>${supportLine()}`);
@@ -174,7 +172,7 @@ export const registerLeader = {
   shell: 'plain',
   render() {
     ov.school = ov.dept = false;
-    return authWrap(aside('Lead your class <em>with the right tools.</em>', 'Create your class community or apply to lead an existing one. Leader accounts cannot also be Student accounts.'), `${top('/account-type')}<h1 class="page-t">Leader registration</h1><p class="page-s">Establish your class community, or apply to lead an existing one</p>${authNotice()}
+    return authWrap(aside('Lead your class <em>with the right tools.</em>', 'Create your class community or apply to lead an existing one.'), `${top('/account-type')}<h1 class="page-t">Leader registration</h1><p class="page-s">Establish your class community, or apply to lead an existing one</p>${authNotice()}
     <form data-form="register-leader" novalidate>
       ${fld('username', 'Username', '<input id="f_username" name="username" maxlength="20" pattern="[A-Za-z0-9]{3,20}" autocomplete="username" autocapitalize="off" spellcheck="false" data-input="admin-name" placeholder="e.g. Leader01">', '3–20 letters and numbers only.')}
       <div id="admin-key-field" hidden>${fld('adminSetupKey', 'Administrator setup key', '<input id="f_adminSetupKey" name="adminSetupKey" type="password" autocomplete="off" placeholder="Enter the private setup key">', 'Only the project owner should have this key.')}</div>
@@ -183,6 +181,7 @@ export const registerLeader = {
       ${fld('level', 'Level', `<select name="level" id="f_level" data-change="reg-level-l"><option value="">Select level</option>${LEVELS.map((l) => `<option value="${l}">${l} Level</option>`).join('')}</select>`)}
       ${fld('position', 'Leadership position', `<select name="position" id="f_position" data-change="reg-position"><option value="">Select position</option>${POSITIONS.map((p) => `<option>${p}</option>`).join('')}</select>`)}
       <div data-other hidden>${fld('custom', 'Your position', '<input id="f_custom" name="custom" maxlength="40" placeholder="e.g. Social Director">')}</div>
+      ${fld('email', 'Email', '<input id="f_email" name="email" type="email" maxlength="120" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="you@example.com">', 'Used to recover your account. One email = one account.')}
       ${pwField('Create a password')}
       <div id="match"></div>
       <button class="btn orange block" type="submit" >Register as Leader</button></form>
@@ -193,7 +192,6 @@ export const registerLeader = {
 const checkUser = (f) => {
   const u = f.username.value.trim();
   if (!/^[A-Za-z0-9]{3,20}$/.test(u)) { fieldErr(f, 'username', 'Use 3–20 letters and numbers only.'); return null; }
-  if (S.users.some((x) => x.username.toLowerCase() === u.toLowerCase())) { fieldErr(f, 'username', 'That username is already taken.'); return null; }
   return u;
 };
 const COMMON = new Set(['password', 'password1', 'password123', '12345678', '123456789', '1234567890', 'qwertyui', 'qwerty123', 'iloveyou', 'abc12345', '11111111', '00000000', 'admin123', 'welcome1', 'letmein1', 'classconnect']);
@@ -204,6 +202,23 @@ const checkPw = (f) => {
   if (COMMON.has(pw.toLowerCase()) || (un && pw.toLowerCase().includes(un))) { fieldErr(f, 'password', 'That password is too easy to guess. Choose another.'); return false; }
   return true;
 };
+
+const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
+const checkEmail = (f) => {
+  const v = f.email.value.trim().toLowerCase();
+  if (!EMAIL_RE.test(v)) { fieldErr(f, 'email', 'Enter a valid email address.'); return null; }
+  return v;
+};
+/** Shows the one-time recovery code and only continues once the person confirms they saved it. */
+export function showRecoveryCode(code, then) {
+  if (!code) { then?.(); return; }
+  const s = openSheet(`<div class="sheet-h"><h3>Save your recovery code</h3></div>
+    <p class="muted" style="font-size:13.5px">If you forget your password, this code and your email are the only way back into your account. It is shown <b>once</b>, so write it down or screenshot it now.</p>
+    <div class="card" style="text-align:center;margin:12px 0"><b style="font-size:20px;letter-spacing:.12em;font-family:ui-monospace,monospace" data-rc>${esc(code)}</b></div>
+    <div class="sheet-actions"><button class="btn outline" data-copy>Copy code</button><button class="btn orange" data-done>I have saved it</button></div>`);
+  s.el.querySelector('[data-copy]').addEventListener('click', async () => { try { await navigator.clipboard.writeText(code); toast('Recovery code copied.', 'ok'); } catch { toast('Copy failed. Please write the code down.', 'err'); } });
+  s.el.querySelector('[data-done]').addEventListener('click', () => { s.close(); then?.(); });
+}
 const busy = (f, on) => { const b = f.querySelector('button[type=submit]'); if (b) b.disabled = on; };
 const accountRoute = (u) => u.role === 'leader' && u.status !== 'active' ? '/status'
   : u.role === 'leader' ? (communityOf(u)?.status === 'setup' ? '/setup' : '/leader') : '/home';
@@ -216,14 +231,15 @@ registerForms({
     if (!st.schoolId) { fieldErr(f, 'schoolId', 'Choose your school.'); ok = false; }
     else if (!st.deptId) { fieldErr(f, 'deptId', 'Choose your department.'); ok = false; }
     else if (!st.level) { fieldErr(f, 'level', 'Choose your level.'); ok = false; }
-    if (!checkPw(f) || !u || !ok) return;
+    const email = checkEmail(f);
+    if (!checkPw(f) || !u || !ok || !email) return;
     const c = findCommunity(st.schoolId, st.deptId, st.level);
     if (!c || c.status !== 'published') return fieldErr(f, 'level', 'That community is not open yet.');
     busy(f, true);
     try {
-      const result = await signUpAccount({ password: f.password.value, username: u, role: 'student', schoolName: c.school, departmentName: c.dept, level: c.level, communityId: c.id });
+      const result = await signUpAccount({ password: f.password.value, username: u, role: 'student', email, schoolName: c.school, departmentName: c.dept, level: c.level, communityId: c.id });
       st.schoolId = st.deptId = st.level = '';
-      toast(`Welcome, ${u}!`, 'ok'); go('/home', { replace: true });
+      toast(`Welcome, ${u}!`, 'ok'); showRecoveryCode(result.recoveryCode, () => go('/home', { replace: true }));
     } catch (e) { busy(f, false); toast(e.message || 'Could not create the account.', 'err'); }
   },
   'register-leader': async (f) => {
@@ -238,14 +254,28 @@ registerForms({
     let custom = '';
     if (f.position.value === 'Other') { custom = cleanName(f.custom.value); if (custom.length < 3) { fieldErr(f, 'custom', 'Enter your position (at least 3 characters).'); ok = false; } }
     if (blocked) { fieldErr(f, r.sm.kind === 'near' && !ov.school ? 'school' : 'dept', 'Please confirm the match shown below the form.'); ok = false; }
-    if (!checkPw(f) || !u || !ok) return;
+    const email = checkEmail(f);
+    if (!checkPw(f) || !u || !ok || !email) return;
     busy(f, true);
     try {
-      const result = await signUpAccount({ password: f.password.value, username: u, role: 'leader', schoolName: r.sName, departmentName: r.dName, level: Number(r.level), position: f.position.value, customPosition: custom, adminSetupKey: f.adminSetupKey?.value || '' });
+      const result = await signUpAccount({ password: f.password.value, username: u, role: 'leader', email, schoolName: r.sName, departmentName: r.dName, level: Number(r.level), position: f.position.value, customPosition: custom, adminSetupKey: f.adminSetupKey?.value || '' });
       const user = result.user;
       toast(user?.founding ? 'Community created. You are its Founding Leader.' : 'Your leader account has been created.', 'ok');
-      go(accountRoute(user), { replace: true });
+      showRecoveryCode(result.recoveryCode, () => go(accountRoute(user), { replace: true }));
     } catch (e) { busy(f, false); toast(e.message || 'Could not create the account.', 'err'); }
+  },
+  'forgot-reset': async (f) => {
+    clearErr(f);
+    const email = f.email.value.trim().toLowerCase();
+    if (!EMAIL_RE.test(email)) return fieldErr(f, 'email', 'Enter the email on your account.');
+    if (!f.recoveryCode.value.trim()) return fieldErr(f, 'recoveryCode', 'Enter your recovery code.');
+    if (!checkPw(f)) return;
+    busy(f, true);
+    try {
+      const result = await resetPassword(email, f.recoveryCode.value, f.password.value);
+      toast('Password changed. You are signed in.', 'ok');
+      showRecoveryCode(result.recoveryCode, () => go(accountRoute(result.user), { replace: true }));
+    } catch (e) { busy(f, false); fieldErr(f, 'recoveryCode', e.message || 'Could not reset the password.'); }
   },
   login: async (f) => {
     clearErr(f);
@@ -268,7 +298,40 @@ export const loginView = {
     ${authNotice()}<form data-form="login" novalidate>${fld('username', 'Username', '<input id="f_username" name="username" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="Your username" required>')}
     ${fld('password', 'Password', pwInput('current-password', 'Your password'))}
     <button class="btn primary block" type="submit">Log In</button></form>
+    <p class="auth-foot"><a href="#/forgot">Forgot your password?</a></p>
     <p class="auth-foot">New here? <a href="#/account-type">Create account</a></p>${supportLine()}`);
+  },
+};
+
+/* ---------- forgot password (email + one-time recovery code) ---------- */
+export const forgot = {
+  shell: 'plain',
+  render() {
+    return authWrap(aside('Back into <em>your class.</em>', 'Use the email on your account and the recovery code you saved when you registered.'), `${top('/login')}<h1 class="page-t">Reset your password</h1><p class="page-s">You need your email and your recovery code</p>
+    ${authNotice()}<form data-form="forgot-reset" novalidate>
+      ${fld('email', 'Email', '<input id="f_email" name="email" type="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="you@example.com">')}
+      ${fld('recoveryCode', 'Recovery code', '<input id="f_recoveryCode" name="recoveryCode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX">')}
+      ${pwField('New password')}
+      <button class="btn primary block" type="submit">Reset password</button></form>
+    <p class="auth-foot">Lost your recovery code? Write to <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a> from your account email.</p>`);
+  },
+};
+
+/* ---------- invite link: opens the join page with the class already chosen ---------- */
+export const joinByCode = {
+  shell: 'plain',
+  render() {
+    return authWrap(aside('You were invited to <em>join your class.</em>', 'Your class leader shared this link so you land in the right community.'), `${top('/')}<h1 class="page-t">Checking your invite…</h1><div id="invite-result" class="muted">One moment.</div>`);
+  },
+  async mount(root, params) {
+    const box = root.querySelector('#invite-result');
+    try {
+      const c = await resolveInvite(params.code);
+      st.schoolId = c.schoolId; st.deptId = c.deptId; st.level = String(c.level);
+      go('/register/student', { replace: true });
+    } catch (e) {
+      if (box) box.innerHTML = `<div class="banner wn">${ic('alert', 18)}<span>${esc(e.message || 'That invite is not valid.')}</span></div><a class="btn primary block" href="#/register/student" style="margin-top:10px">Browse communities instead</a>`;
+    }
   },
 };
 registerActions({

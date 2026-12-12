@@ -18,6 +18,7 @@ export default async function handler(req, res) {
   if (estimatedBytes !== input.size || estimatedBytes > MAX_BYTES[object.kind]) return send(res, 413, { error: 'The encoded file size does not match the selected file.' });
   try {
     const visibility = input.visibility || 'community';
+    if (user.isAdmin && /^[a-f0-9-]{8,64}$/i.test(String(input.communityId || ''))) user.communityId = String(input.communityId);
     const profile = await assertUploadAllowed(user, { visibility, threadUser: input.threadUser || null, groupId: input.groupId || null });
     const name = safeFileName(input.name, object.kind === 'pdf' ? 'document.pdf' : 'voice-note');
     const mime = String(input.type).toLowerCase();

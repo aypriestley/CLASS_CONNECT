@@ -125,7 +125,7 @@ const db = () => (dbp ||= new Promise((res, rej) => {
   r.onupgradeneeded = () => r.result.createObjectStore('blobs'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
 }));
 const tx = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('blobs', mode); const rq = fn(t.objectStore('blobs')); t.oncomplete = () => res(rq?.result); t.onerror = () => rej(t.error); }); };
-export const putBlob = async (key, blob, metadata = {}) => { await loadConfig(); if (remoteOn() && !S.sandbox) { await uploadRemote(key, blob, metadata); return; } await tx('readwrite', (s) => s.put(blob, key)); };
+export const putBlob = async (key, blob, metadata = {}) => { await loadConfig(); if (remoteOn() && !S.sandbox) { const who = S.users.find((x) => x.id === S.session); await uploadRemote(key, blob, who?.isAdmin ? { ...metadata, communityId: who.communityId } : metadata); return; } await tx('readwrite', (s) => s.put(blob, key)); };
 export const getBlob = (key) => tx('readonly', (s) => s.get(key)).catch(() => undefined);
 const urls = new Map();
 export async function blobUrl(key, fallback) {

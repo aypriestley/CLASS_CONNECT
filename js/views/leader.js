@@ -5,7 +5,7 @@ import { go, rerender } from '../core/router.js';
 import { header, empty, searchBox, openForm, openSheet, confirmDialog, toast, registerActions, badge, avatar, usernameHTML, vipUserClass } from '../core/ui.js';
 import { S, PERMS, levelsInDept, me, communityOf, cdata, can, isFounder, positionOf, membersOf, userById, communityName, notify, isAdmin } from '../core/store.js';
 import { dmUnreadForLeader } from '../core/dmstate.js';
-import { reviewLeaderApplication } from '../core/auth.js';
+import { reviewLeaderApplication, adminEnterCommunity, getInviteCode } from '../core/auth.js';
 import { installBanner } from '../core/pwa.js';
 import { themeToggle } from '../core/theme.js';
 
@@ -32,6 +32,8 @@ export const dashboard = {
     <div class="two-col" style="margin-top:6px"><div>
       <div class="sec-h"><h2>Pending Leader Applications</h2><a href="#/leader/applications">View All →</a></div>
       ${pend.length ? `<div class="list">${pend.slice(0, 3).map((p) => appRow(p, can('applications'))).join('')}</div>${can('applications') ? '' : `<p class="muted" style="font-size:12.5px;margin-top:6px">You can see applications but can't decide on them.</p>`}` : empty({ icon: 'users', title: 'No pending applications', text: 'Other leaders who apply to this community will appear here.' })}
+      <div class="sec-h"><h2>Invite your class</h2></div>
+      <div class="card"><div class="row"><span class="li-ic or">${ic('globe', 20)}</span><span class="li-t grow"><b>Invite link and code</b><small>Share it so classmates land straight in this community.</small></span><button class="btn orange sm" data-a="invite-share">Share invite</button></div></div>
       <div class="sec-h"><h2>Manage</h2></div>
       <div class="tiles" style="margin-top:0;grid-template-columns:repeat(3,1fr)">${tiles.map(([h, i, t, p], n) => { const ok = !p || can(p); const tone = ['t-teal', 't-sky', 't-coral', 't-amber', 't-mint', 't-rose'][n % 6]; return ok ? `<a class="tile" href="#${h}"><span class="tile-ic ${tone}">${ic(i, 24)}</span><span>${t}</span></a>` : `<button class="tile locked" data-a="locked"><span class="tile-ic">${ic('lock', 22)}</span><span>${t}</span></button>`; }).join('')}</div>
       </div><div><div class="sec-h"><h2>Leadership Team</h2><a href="#/leader/team">Manage →</a></div><div class="list">${leaders().map((l) => `<div class="li ${vipUserClass(l)}">${avatar(l.username, 40)}<span class="li-t"><b>${usernameHTML(l)}</b><small>${esc(positionOf(l))}</small></span>${l.founding ? badge('Founding', 'dark') : ''}</div>`).join('')}</div></div></div>`;
@@ -71,6 +73,15 @@ export function permsSheet(id) {
   };
 }
 
+const simName = (n) => String(n || '').toLowerCase().replace(/[0o]/g, 'o').replace(/[1il]/g, 'l').replace(/[5s]/g, 's').replace(/\d+$/, '');
+/** Name of another account this one looks like (same name elsewhere, or a copy of the manager's name), else ''. */
+const lookalike = (a, all) => {
+  if (a.isAdmin) return '';
+  const mine = simName(a.username);
+  if (mine.length >= 4 && mine === simName('aypriestley')) return 'the platform manager';
+  const other = all.find((x) => x.id !== a.id && x.communityId !== a.communityId && simName(x.username) === mine && mine.length >= 4);
+  return other ? `${other.username} (${other.school || 'another school'})` : '';
+};
 export const platformAdmin = {
   perm: 'platform',
   render() {
@@ -91,27 +102,24 @@ export const platformAdmin = {
         const activity = data.activity || [];
         host.innerHTML = `<div class="banner wn admin-privacy-notice">${ic('shield',18)}<span><b>Platform-wide moderation access.</b> As the founding administrator, aypriestley can inspect chat activity — including private-message records — across schools and remove accounts when necessary. Users are informed of this access in Account settings.</span></div><div class="stat-grid"><div class="stat"><span class="li-ic">${ic('users',22)}</span><div><b>${accounts.length}</b><small>Accounts platform-wide</small></div></div><div class="stat"><span class="li-ic gr">${ic('globe',22)}</span><div><b>${communities.length}</b><small>Communities</small></div></div><div class="stat"><span class="li-ic or">${ic('activity',22)}</span><div><b>${activity.length}</b><small>Recent activity items</small></div></div></div>
           <div class="sec-h"><h2>All schools and communities</h2></div>
-          ${communities.length ? `<div class="stack">${communities.map(c=>`<div class="card"><div class="row"><div class="grow"><b>${esc(c.school)} · ${esc(c.dept)} ${c.level}L</b><small class="muted">${esc(c.status)} · ${c.memberCount} accounts · ${c.leaderCount} leaders · ${c.reportCount} reports</small></div><span class="badge">${c.activityCount} activities</span><button class="btn outline sm" data-admin-inspect-community data-cid="${esc(c.id)}">Inspect activity</button><button class="btn danger-o sm" data-admin-remove-community data-cid="${esc(c.id)}">Delete community</button></div><div class="row" style="flex-wrap:wrap;margin-top:10px;gap:7px">${(c.courses||[]).map(course=>`<span class="badge">${esc(course)} <button class="icon-btn sm" data-admin-remove-course data-cid="${esc(c.id)}" data-course="${esc(course)}" aria-label="Remove course ${esc(course)}">${ic('close',12)}</button></span>`).join('')}</div></div>`).join('')}</div>` : empty({icon:'globe',title:'No communities found'})}
+          ${communities.length ? `<div class="stack">${communities.map(c=>`<div class="card"><div class="row"><div class="grow"><b>${esc(c.school)} · ${esc(c.dept)} ${c.level}L</b><small class="muted">${esc(c.status)} · ${c.memberCount} accounts · ${c.leaderCount} leaders · ${c.reportCount} reports</small></div><span class="badge">${c.activityCount} activities</span><button class="btn orange sm" data-a="admin-enter" data-cid="${esc(c.id)}">Open community</button><button class="btn outline sm" data-admin-inspect-community data-cid="${esc(c.id)}">Inspect activity</button><button class="btn danger-o sm" data-admin-remove-community data-cid="${esc(c.id)}">Delete community</button></div><div class="row" style="flex-wrap:wrap;margin-top:10px;gap:7px">${(c.courses||[]).map(course=>`<span class="badge">${esc(course)} <button class="icon-btn sm" data-admin-remove-course data-cid="${esc(c.id)}" data-course="${esc(course)}" aria-label="Remove course ${esc(course)}">${ic('close',12)}</button></span>`).join('')}</div></div>`).join('')}</div>` : empty({icon:'globe',title:'No communities found'})}
           <div class="sec-h"><h2>Platform-wide recent activity</h2></div>
           ${activity.length ? `<div class="list">${activity.map(a=>`<div class="li"><span class="li-ic">${ic(a.type.toLowerCase().includes('message')||a.type.toLowerCase().includes('chat')?'chat':'activity',18)}</span><span class="li-t"><b>${esc(a.type)} · ${esc(a.by)}</b><small>${esc(a.community)}</small><small>${esc(a.text)}</small></span><small class="muted">${a.ts?ago(a.ts):''}</small></div>`).join('')}</div>` : '<p class="muted">No activity has been recorded yet.</p>'}
-          <div class="sec-h"><h2>Grant free VIP access</h2></div><form class="card stack" data-admin-vip-form><p class="muted" style="margin:0">Enter an exact username and choose how long their free VIP access should last. Lifetime access never expires.</p><label class="field"><span>Username</span><input name="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9]{3,20}" autocomplete="off" placeholder="e.g. Student123"></label><label class="field"><span>VIP duration</span><select name="duration"><option value="30">30 days</option><option value="7">7 days</option><option value="90">90 days</option><option value="180">180 days</option><option value="365">1 year</option><option value="lifetime">Lifetime</option></select></label><button class="btn orange" type="submit">Grant free VIP</button></form>
-          <div class="sec-h"><h2>Platform-wide VIP experience</h2></div><form class="card stack" data-admin-vip-trial-form><p class="muted" style="margin:0">Give every existing member the full VIP experience for a limited period. When it expires, their normal interface returns and the app invites them to subscribe.</p><label class="field"><span>Trial duration</span><select name="days"><option value="1">1 day</option><option value="3">3 days</option><option value="7" selected>7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></label><button class="btn orange" type="submit">Activate VIP for everyone</button></form>
-          <div class="sec-h"><h2>All registered accounts</h2></div><div class="card"><div class="list">${accounts.map(a=>`<div class="li ${vipUserClass(a)}"><span class="li-t"><b>${usernameHTML(a)}</b><small>${esc(a.role)} · ${esc(a.school||'')} · ${esc(a.dept||'')} ${a.level||''}L · ${esc(a.status||'')}</small></span>${a.status==='pending'&&a.role==='leader'?`<span class="row"><button class="btn ok sm" data-admin-leader-decision="approve" data-id="${esc(a.id)}">Approve</button><button class="btn danger-o sm" data-admin-leader-decision="reject" data-id="${esc(a.id)}">Reject</button></span>`:a.isAdmin?badge('Platform admin','dark'):(a.vipLifetime||a.vipUntil>Date.now())?badge(a.vipLifetime?'Lifetime VIP':'VIP','or'):''}<button class="btn danger-o sm" data-admin-remove-account data-id="${esc(a.id)}" ${a.isAdmin?'disabled title="Protected administrator"':''}>Delete account</button></div>`).join('')}</div></div>`;
+          <div class="sec-h"><h2>Grant free VIP access</h2></div><form class="card stack" data-admin-vip-form><p class="muted" style="margin:0">Enter an exact username and choose how long their free VIP access should last. Lifetime access never expires.</p><input type="hidden" name="userId" value=""><label class="field"><span>Username</span><input name="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9]{3,20}" autocomplete="off" placeholder="e.g. Student123"></label><label class="field"><span>VIP duration</span><select name="duration"><option value="30">30 days</option><option value="7">7 days</option><option value="90">90 days</option><option value="180">180 days</option><option value="365">1 year</option><option value="lifetime">Lifetime</option></select></label><button class="btn orange" type="submit">Grant free VIP</button></form>
+
+          <div class="sec-h"><h2>All registered accounts</h2></div><label class="search" style="margin-bottom:8px">${ic('search', 18)}<input type="search" data-admin-account-search placeholder="Search username, school or email…" autocomplete="off"></label><p class="muted" style="font-size:12.5px;margin:0 0 8px">Accounts marked <b>Look-alike</b> share a name with, or closely copy, another account. Delete any impersonator with the button on its row.</p><div class="card"><div class="list" data-admin-account-list>${accounts.map(a=>`<div class="li ${vipUserClass(a)}" data-admin-q="${esc((a.username+' '+(a.school||'')+' '+(a.dept||'')+' '+(a.email||'')).toLowerCase())}"><span class="li-t"><b>${usernameHTML(a)}</b><small>${esc(a.role)} · ${esc(a.school||'')} · ${esc(a.dept||'')} ${a.level||''}L · ${esc(a.status||'')}${a.email?' · '+esc(a.email):''}</small></span>${lookalike(a,accounts)?`<span class="badge wn" title="Similar to ${esc(lookalike(a,accounts))}">Look-alike</span>`:''}${a.status==='pending'&&a.role==='leader'?`<span class="row"><button class="btn ok sm" data-admin-leader-decision="approve" data-id="${esc(a.id)}">Approve</button><button class="btn danger-o sm" data-admin-leader-decision="reject" data-id="${esc(a.id)}">Reject</button></span>`:a.isAdmin?badge('Platform admin','dark'):(a.vipLifetime||a.vipUntil>Date.now())?badge(a.vipLifetime?'Lifetime VIP':'VIP','or'):''}<button class="btn outline sm" data-admin-pick-vip data-id="${esc(a.id)}" data-username="${esc(a.username)}">Give VIP</button><button class="btn danger-o sm" data-admin-remove-account data-id="${esc(a.id)}" ${a.isAdmin?'disabled title="Protected administrator"':''}>Delete account</button></div>`).join('')}</div></div>
+          <div class="sec-h"><h2>Manager audit log</h2></div>
+          ${(data.audit||[]).length ? `<div class="list">${data.audit.map(l=>`<div class="li"><span class="li-ic">${ic('shield',18)}</span><span class="li-t"><b>${esc(String(l.action||'').replace(/-/g,' '))}</b><small>${esc(l.details?.username||l.details?.name||l.details?.course||(l.details?.count?l.details.count+' message(s)':'')||'')}${l.details?.community?' · '+esc(l.details.community):''}</small></span><small class="muted">${l.created_at?ago(new Date(l.created_at).getTime()):''}</small></div>`).join('')}</div>` : '<p class="muted">Nothing logged yet. Actions you take as manager (opening communities, deleting messages or accounts, granting VIP) appear here.</p>'}`;
       } catch (error) { host.innerHTML = `<div class="banner wn">${ic('alert',18)}<span>${esc(error.message || 'Could not load platform activity.')}</span></div>`; }
     };
     void load();
+    host.addEventListener('input', (event) => {
+      const box = event.target.closest('[data-admin-account-search]');
+      if (!box) return;
+      const q = box.value.trim().toLowerCase();
+      host.querySelectorAll('[data-admin-q]').forEach((row) => { row.hidden = !!q && !row.dataset.adminQ.includes(q); });
+    });
     host.addEventListener('submit', async (event) => {
-      const trialForm = event.target.closest('[data-admin-vip-trial-form]');
-      if (trialForm) {
-        event.preventDefault();
-        const button = trialForm.querySelector('button[type="submit"]'); button.disabled = true;
-        try {
-          const response = await fetch('/api/platform-admin', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'start-global-vip-trial', days: Number(new FormData(trialForm).get('days')) }) });
-          const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Could not activate the global VIP trial.');
-          toast(`VIP experience activated for ${result.affectedAccounts} accounts for ${result.days} days.`, 'ok'); await load();
-        } catch (error) { toast(error.message || 'Could not activate VIP trial.', 'err'); button.disabled = false; }
-        return;
-      }
       const form = event.target.closest('[data-admin-vip-form]');
       if (!form) return;
       event.preventDefault();
@@ -119,7 +127,7 @@ export const platformAdmin = {
       const values = new FormData(form);
       submit.disabled = true;
       try {
-        const response = await fetch('/api/platform-admin', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'grant-vip', username: String(values.get('username') || '').trim(), duration: String(values.get('duration') || '30') }) });
+        const response = await fetch('/api/platform-admin', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'grant-vip', userId: String(values.get('userId') || ''), username: String(values.get('username') || '').trim(), duration: String(values.get('duration') || '30') }) });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'Could not grant VIP access.');
         toast(result.vipLifetime ? `${result.username} now has lifetime VIP access.` : `Free VIP granted to ${result.username}.`, 'ok');
@@ -128,6 +136,13 @@ export const platformAdmin = {
       } catch (error) { toast(error.message || 'Could not grant VIP access.', 'err'); submit.disabled = false; }
     });
     host.addEventListener('click', async (event) => {
+      const pickVip = event.target.closest('[data-admin-pick-vip]');
+      if (pickVip) {
+        const f = host.querySelector('[data-admin-vip-form]');
+        f.elements.userId.value = pickVip.dataset.id; f.elements.username.value = pickVip.dataset.username;
+        f.scrollIntoView({ behavior: 'smooth', block: 'center' }); toast(`Choose how long ${pickVip.dataset.username} gets VIP, then press Grant.`);
+        return;
+      }
       const inspectButton = event.target.closest('[data-admin-inspect-community]');
       if (inspectButton) {
         inspectButton.disabled = true;
@@ -240,4 +255,37 @@ registerActions({
   'set-desc': () => openForm({ title: 'Description', values: { d: communityOf().description }, fields: [{ name: 'd', label: 'Description', type: 'textarea', rows: 3, max: 240 }], onSubmit: (v) => { communityOf().description = v.d; rerender(); } }),
   'set-course-add': () => openForm({ title: 'Add course', submitLabel: 'Add', fields: [{ name: 'n', label: 'Course code or name', required: true, max: 24, minLen: 2 }], onSubmit: (v) => { const c = communityOf(); if (c.courses.some((x) => x.toLowerCase() === v.n.toLowerCase())) return { n: 'That course already exists.' }; c.courses = [...c.courses.filter((x) => x !== 'General'), v.n]; rerender(); } }),
   'set-course-del': (el) => { const c = communityOf(); if (c.courses.length <= 1) return toast('Keep at least one course.', 'err'); c.courses = c.courses.filter((x) => x !== el.dataset.n); rerender(); },
+});
+
+registerActions({
+  'admin-switch': () => {
+    if (!isAdmin()) return;
+    const list = [...S.communities].sort((a, b) => `${a.school}${a.dept}${a.level}`.localeCompare(`${b.school}${b.dept}${b.level}`));
+    const s = openSheet(`<div class="sheet-h"><h3>Switch community</h3><button class="icon-btn" data-sheet-close aria-label="Close">${ic('close')}</button></div>
+      <p class="muted" style="font-size:13px">As platform manager you can open any community and see all its chats, groups and private messages, and remove any message.</p>
+      <div class="list">${list.map((c) => `<button type="button" class="li" data-a="admin-enter" data-cid="${esc(c.id)}"><span class="li-t grow"><b>${esc(c.school)}</b><small>${esc(c.dept)} · ${c.level} Level</small></span>${c.id === me().communityId ? badge('Current', 'dark') : ''}</button>`).join('') || '<p class="muted">No communities yet.</p>'}</div>`);
+    return s;
+  },
+  'admin-enter': (el) => { if (isAdmin() && el.dataset.cid) adminEnterCommunity(el.dataset.cid); },
+});
+
+registerActions({
+  'invite-share': async (el) => {
+    el.disabled = true;
+    try {
+      const code = await getInviteCode(isAdmin() ? me().communityId : undefined);
+      const link = `${location.origin}${location.pathname}#/join/${code}`;
+      const c = communityOf();
+      const sh = openSheet(`<div class="sheet-h"><h3>Invite your class</h3><button class="icon-btn" data-sheet-close aria-label="Close">${ic('close')}</button></div>
+        <p class="muted" style="font-size:13.5px">Anyone who opens this link goes straight to joining <b>${esc(communityName(c))}</b>${c.status === 'published' ? '' : ' (publish your community first so people can join)'}.</p>
+        <div class="card" style="text-align:center;margin:12px 0"><small class="muted">Invite code</small><br><b style="font-size:22px;letter-spacing:.18em;font-family:ui-monospace,monospace">${esc(code)}</b></div>
+        <div class="sheet-actions"><button class="btn outline" data-copy>Copy link</button><button class="btn orange" data-share>Share</button></div>`);
+      sh.el.querySelector('[data-copy]').addEventListener('click', async () => { try { await navigator.clipboard.writeText(link); toast('Invite link copied.', 'ok'); } catch { toast(link); } });
+      sh.el.querySelector('[data-share]').addEventListener('click', async () => {
+        const text = `Join ${communityName(c)} on CLASS CONNECT: ${link}`;
+        try { if (navigator.share) await navigator.share({ title: 'CLASS CONNECT invite', text, url: link }); else { await navigator.clipboard.writeText(link); toast('Invite link copied.', 'ok'); } } catch {}
+      });
+    } catch (e) { toast(e.message || 'Could not create the invite.', 'err'); }
+    el.disabled = false;
+  },
 });

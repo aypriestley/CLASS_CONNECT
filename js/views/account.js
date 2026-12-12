@@ -1,13 +1,14 @@
 // Notification centre and account settings.
-import { ic, vipGem } from '../core/icons.js';
+import { ic } from '../core/icons.js';
 import { esc, ago } from '../core/util.js';
 import { go, rerender } from '../core/router.js';
+import { showRecoveryCode } from './public.js';
 import { header, empty, openForm, openSheet, confirmDialog, toast, registerActions, badge, avatar, usernameHTML, isVip, vipStyleOf, vipUserClass } from '../core/ui.js';
 import { themePicker } from '../core/theme.js';
 import { installButton, isInstalled } from '../core/pwa.js';
 import { registerForms, registerChanges } from '../core/events.js';
 import { S, me, NOTIF_CATS, isLeader, positionOf, communityOf, communityName, logout } from '../core/store.js';
-import { signOutAccount, deleteAccount, updateRemoteUsername, updateRemotePrefs, joinCommunity, updateVipStyle, startVipPayment } from '../core/auth.js';
+import { setRecovery, signOutAccount, deleteAccount, updateRemoteUsername, updateRemotePrefs, joinCommunity, updateVipStyle, startVipPayment } from '../core/auth.js';
 
 const ICONS = { assignment: ['clipboard', 'gr'], announcement: ['megaphone', 'or'], timetable: ['calendar', ''], resource: ['book', ''], question: ['help', ''], answer: ['reply', 'or'], dm: ['chat', ''], mention: ['at', 'or'], application: ['users', 'or'], info: ['info', ''] };
 const TABS = [['all', 'All'], ['assignments', 'Assignments'], ['announcements', 'Announcements'], ['academics', 'Academics'], ['messages', 'Messages'], ['updates', 'Updates']];
@@ -49,11 +50,13 @@ export const account = {
       ${lead ? `<p class="muted" style="font-size:12.5px;margin-top:8px">Leaders are tied to the community they lead, so school, department and level can't be changed here.</p>` : `<div class="rowbtns"><button class="btn outline sm" data-a="acc-class">${ic('users', 16)} Change class</button></div>`}</div>
     <div class="sec-h"><h2>CLASS CONNECT VIP</h2><a href="#/vip">Membership &amp; checkout →</a></div>
     <div class="vip-card ${vipOn ? `vip-active vip-${vipStyleOf(u)}` : 'vip-upsell vip-aurora'}">
-      <div class="vip-card-top"><div><span class="vip-overline">${vipOn ? 'VIP MEMBER' : 'VIP MEMBERSHIP'}</span><h3>${vipOn ? (forever ? 'Your VIP is active for life' : 'Your VIP is active') : 'Stand out in every conversation'}</h3><p>${vipOn ? (forever ? 'Lifetime VIP access' + (u.isAdmin ? ' · Founding administrator privilege' : '') : `Active until ${new Date(u.vipUntil).toLocaleDateString()}`) : 'A decorative username, an insignia and a distinctive message container that everyone in your class can see.'}</p></div><span class="vip-emblem">${vipGem(26)}</span></div>
+      <div class="vip-card-top"><div><span class="vip-overline">${vipOn ? 'VIP MEMBER' : 'VIP MEMBERSHIP'}</span><h3>${vipOn ? (forever ? 'Your VIP is active for life' : 'Your VIP is active') : 'Stand out in every conversation'}</h3><p>${vipOn ? (forever ? 'Lifetime VIP access' + (u.isAdmin ? ' · Founding administrator privilege' : '') : `Active until ${new Date(u.vipUntil).toLocaleDateString()}`) : 'A decorative username, an insignia and a distinctive message container that everyone in your class can see.'}</p></div><span class="vip-emblem vip-emblem-text">VIP</span></div>
       <div class="vip-benefits"><span>${ic('check', 16)} Decorative username and VIP insignia, visible to everyone</span><span>${ic('check', 16)} Distinctive container around your messages in every chat</span><span>${ic('check', 16)} Edit your sent text messages and pin your own messages</span></div>
-      ${vipOn ? (forever ? `<div class="vip-active-note">Lifetime VIP access · no payment or renewal required</div>` : `<div class="vip-active-note">VIP membership active · you can extend it anytime</div><div class="vip-prices" style="margin-top:10px"><button class="btn orange" data-a="vip-buy" data-plan="monthly">Extend · ₦1,000</button><button class="btn outline" data-a="vip-buy" data-plan="yearly">Extend · ₦10,000</button></div>`) : `<div class="vip-prices"><button class="btn orange" data-a="vip-buy" data-plan="monthly">₦1,000 / month</button><button class="btn outline" data-a="vip-buy" data-plan="yearly">₦10,000 / year</button></div>`}
+      ${vipOn ? (forever ? `<div class="vip-active-note">Lifetime VIP access · no payment or renewal required</div>` : `<div class="vip-active-note">VIP membership active · you can extend it anytime</div><div class="vip-prices" style="margin-top:10px"><button class="btn orange" data-a="vip-buy" data-plan="monthly">Extend · ₦1,000</button><button class="btn outline" data-a="vip-buy" data-plan="yearly">Extend · ₦10,000 (save 16.7%)</button></div>`) : `<div class="vip-prices"><button class="btn orange" data-a="vip-buy" data-plan="monthly">₦1,000 / month</button><button class="btn outline" data-a="vip-buy" data-plan="yearly">₦10,000 / year · save 16.7%</button></div>`}
       ${vipOn ? `<label class="field vip-style-field"><span>Choose your VIP look</span><select data-change="vip-style" aria-label="Choose your VIP look"><option value="aurora" ${vipStyleOf(u)==='aurora'?'selected':''}>Aurora · sea-glass</option><option value="royal" ${vipStyleOf(u)==='royal'?'selected':''}>Royal · amethyst and gold</option><option value="ember" ${vipStyleOf(u)==='ember'?'selected':''}>Ember · sunset copper</option><option value="starlight" ${vipStyleOf(u)==='starlight'?'selected':''}>Starlight · celestial blue</option></select><small class="vip-style-status">Saved to your account. Everyone sees your look on your name and messages.</small></label>` : '<small class="vip-footnote">Payments are processed securely by Paystack. VIP activates after server-side payment verification.</small>'}
     </div>
+    <div class="sec-h"><h2>Account recovery</h2></div>
+    <div class="card"><div class="row"><span class="li-ic ${u.hasRecovery ? 'gr' : 'or'}">${ic(u.hasRecovery ? 'check' : 'key', 20)}</span><span class="li-t grow"><b>${u.hasRecovery ? 'Recovery is set up' : 'Add an email and recovery code'}</b><small>${u.hasRecovery ? 'You can reset your password with your email and recovery code. Making a new code replaces the old one.' : 'Without it, a forgotten password cannot be recovered. One email can only be used on one account.'}</small></span><button class="btn outline sm" data-a="acc-recovery">${u.hasRecovery ? 'New code' : 'Set up'}</button></div></div>
     <div class="sec-h"><h2>Notification preferences</h2></div>
     <div class="card">${PREFS.map(([k, t, s]) => `<label class="switch-row"><span><b>${t}</b><small>${s}</small></span><input type="checkbox" class="switch" data-a="pref" data-k="${k}" ${u.prefs[k] !== false ? 'checked' : ''}></label>`).join('')}</div>
     <div class="sec-h"><h2>Appearance</h2></div><div class="card">${themePicker()}<p class="muted" style="font-size:12.5px;margin-top:8px">System follows your phone's light or dark setting.</p></div>
@@ -78,12 +81,20 @@ registerActions({
   'vip-buy': async (el) => { try { const url = await startVipPayment(el.dataset.plan); if (url) location.href = url; } catch (e) { toast(e.message || 'Could not start Paystack checkout.', 'err'); } },
   pref: async (el) => { if (S.sandbox) { me().prefs[el.dataset.k] = el.checked; return; } const previous = me().prefs[el.dataset.k]; me().prefs[el.dataset.k] = el.checked; try { await updateRemotePrefs(me().prefs); toast(`${el.checked ? 'Enabled' : 'Muted'} ${el.dataset.k} notifications.`, 'ok'); } catch (e) { me().prefs[el.dataset.k] = previous; el.checked = previous; toast(e.message || 'Could not save preference.', 'err'); } },
   logout: async () => { if (await confirmDialog({ title: 'Log out?', message: 'You can log back in with your username and password.', confirmLabel: 'Log out' })) { try { await signOutAccount(); logout(); go('/', { replace: true }); } catch (e) { toast(e.message || 'Could not log out.', 'err'); } } },
+  'acc-recovery': () => openForm({
+    title: 'Account recovery', intro: 'Enter your email and your current password. You will get a one-time recovery code to keep safe.', submitLabel: 'Continue',
+    fields: [{ name: 'email', label: 'Email', type: 'email', required: true, max: 120 }, { name: 'password', label: 'Current password', type: 'password', required: true, max: 100 }],
+    onSubmit: async (v) => {
+      try { const code = await setRecovery(v.email, v.password); rerender(); setTimeout(() => showRecoveryCode(code), 150); }
+      catch (e) { return { password: e.message || 'Could not set up recovery.' }; }
+    },
+  }),
   'acc-name': () => openForm({
     title: 'Edit username', submitLabel: 'Save', values: { username: me().username },
     fields: [{ name: 'username', label: 'Username', required: true, max: 20 }],
     onSubmit: async (v) => {
       if (!/^[A-Za-z0-9]{3,20}$/.test(v.username)) return { username: 'Use 3–20 letters and numbers only.' };
-      if (S.users.some((x) => x.id !== me().id && x.username.toLowerCase() === v.username.toLowerCase())) return { username: 'That username is already taken.' };
+      if (S.users.some((x) => x.id !== me().id && x.username.toLowerCase() === v.username.toLowerCase())) return { username: 'Someone in your class already uses that username.' };
       try { await updateRemoteUsername(v.username); me().username = v.username; toast('Username updated.', 'ok'); rerender(); } catch (e) { return { username: e.message || 'Could not update username.' }; }
     },
   }),

@@ -37,6 +37,7 @@ export async function uploadRemote(key, blob, options = {}) {
     visibility: options.visibility || 'community',
     threadUser: options.threadUser || null,
     groupId: options.groupId || null,
+    communityId: options.communityId || undefined,
     contentBase64: base64FromBytes(bytes),
   });
   return result.key;

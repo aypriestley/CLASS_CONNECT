@@ -1,4 +1,11 @@
-import { send, guard, readJson, verifyUser, readStoreJson, writeStoreJson } from './_lib.js';
+import { send, guard, readJson, verifyUser, readStoreJson, writeStoreJson, audit } from './_lib.js';
+
+const opened = new Map();
+function removedByManager(actor, previous, next) {
+  if (!actor.isAdmin) return [];
+  const before = new Map(messagesFrom(previous || {}).filter((m) => m?.id).map((m) => [m.id, m]));
+  return messagesFrom(next || {}).filter((m) => m?.id && m.deleted && before.has(m.id) && !before.get(m.id).deleted && m.senderId !== actor.id).map((m) => ({ messageId: m.id, senderId: m.senderId }));
+}
 
 const validCommunity = (id) => /^[a-f0-9-]{8,64}$/i.test(String(id || ''));
 const pathFor = (id) => `class-connect-data/communities/${id}.json`;
@@ -50,6 +57,10 @@ export default async function handler(req, res) {
       if (!validCommunity(communityId) || user.communityId !== communityId && !user.isAdmin) return send(res, 403, { error: 'You cannot access this class.' });
       const record = await readStoreJson(pathFor(communityId));
       const data = record.data && !Array.isArray(record.data) ? record.data : {};
+      if (user.isAdmin && user.communityId !== communityId) {
+        const k = `${user.id}:${communityId}`;
+        if (Date.now() - (opened.get(k) || 0) > 3600000) { opened.set(k, Date.now()); await audit(user, 'open-community', { communityId, name: data.community ? `${data.community.school} · ${data.community.dept} ${data.community.level}L` : '' }); }
+      }
       return send(res, 200, { data: data.data || {}, community: data.community || null, notifications: data.notifications?.[user.id] || [], sha: record.sha || null, updatedAt: data.updatedAt || null });
     } catch (e) { return send(res, 503, { error: e.message || 'Could not load class data from Supabase.' }); }
   }
@@ -67,6 +78,8 @@ export default async function handler(req, res) {
     const expectedSha = String(input.sha || '');
     if ((current.sha || '') !== expectedSha) return send(res, 409, { error: 'Class data changed on another device. Refreshing the latest class data is required.', conflict: true });
     try { enforceLeaderOnlyAreas(user, current.data?.data || {}, input.data); enforceMessagePrivileges(user, current.data?.data || {}, input.data); } catch (error) { return send(res, 403, { error: error.message }); }
+    const removed = removedByManager(user, current.data?.data || {}, input.data);
+    if (removed.length) await audit(user, 'delete-message', { communityId, count: removed.length, messages: removed.slice(0, 20) });
     const notifications = current.data?.notifications && typeof current.data.notifications === 'object' ? current.data.notifications : {};
     notifications[user.id] = input.notifications.slice(0, 500);
     const community = input.community && typeof input.community === 'object' && input.community.id === communityId ? input.community : (current.data?.community || null);

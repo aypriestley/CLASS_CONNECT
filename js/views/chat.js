@@ -225,7 +225,14 @@ export const inboxThread = {
         markRead(id, 'leader');
         notify([id], { type: 'dm', title: 'Message from your class representative', body: p.type === 'pdf' ? 'Sent you a PDF' : p.type === 'voice' ? 'Sent a voice note' : p.text.slice(0, 80), route: '/contact-rep' });
       },
-      onAction: () => {},
+      removedText: (m) => (m.removedBy ? 'Removed by the platform manager' : 'This message was deleted'),
+      menu: (m) => (u.isAdmin ? [{ k: 'remove', label: m.senderId === u.id ? 'Delete my message' : 'Delete as platform manager', icon: 'trash', danger: true }] : []),
+      onAction: async (k, m, { refresh }) => {
+        if (k !== 'remove' || !u.isAdmin) return;
+        if (!(await confirmDialog({ title: 'Delete message?', message: 'It will be replaced by a "removed" note in this conversation.', confirmLabel: 'Delete', danger: true }))) return;
+        m.deleted = true; m.removedBy = u.id;
+        refresh(); toast('Message deleted.', 'ok');
+      },
     });
   },
 };
