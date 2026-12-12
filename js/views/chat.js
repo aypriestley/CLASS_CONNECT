@@ -6,6 +6,7 @@ import { chatHTML, mountChat } from '../core/chatui.js';
 import { avatar, badge, empty, confirmDialog, toast, openSheet, header, registerActions, usernameHTML, vipUserClass } from '../core/ui.js';
 import { registerForms } from '../core/events.js';
 import { saveState } from '../core/storage.js';
+import { appendMessageAndPersist } from '../core/chat-persistence.js';
 import { markRead, threadsFor, leaderUnread, studentUnread } from '../core/dmstate.js';
 import {
   S, me, cdata, communityOf, communityName, classRep, positionOf, userById, can, isLeader, membersOf, notify, anonLabel,
@@ -67,7 +68,11 @@ export const chat = {
         return { mine: m.senderId === u.id, ghost: false, name: s?.username || 'Member', role: rolePart(s), user: s };
       },
       removedText: (m) => (m.removedBy ? 'Removed by a leader' : 'This message was deleted'),
-      onSend: (p) => { const m = newMsg(p); d.chat.push(m); mentions(m, d.chat, c, '/chat/general'); },
+      onSend: async (p) => {
+        const m = await appendMessageAndPersist(d.chat, newMsg(p), saveState, 'Your message could not be saved. Check your connection and try again.');
+        mentions(m, d.chat, c, '/chat/general');
+        void saveState();
+      },
       menu: (m) => {
         const out = [];
         const mine = m.senderId === u.id;
@@ -170,12 +175,7 @@ export const contactRep = {
       onSend: async (p) => {
         const messages = thread();
         const message = newMsg(p);
-        messages.push(message);
-        if (!(await saveState())) {
-          const index = messages.indexOf(message);
-          if (index >= 0) messages.splice(index, 1);
-          throw new Error('Your message is still not saved. Check your connection and try again.');
-        }
+        await appendMessageAndPersist(messages, message, saveState, 'Your message is still not saved. Check your connection and try again.');
         markRead(u.id, 'student');
         notify(S.users.filter((x) => x.communityId === u.communityId && x.role === 'leader' && x.status === 'active' && (x.founding || x.perms?.inbox)).map((x) => x.id),
           { type: 'dm', title: 'New private message', body: `${u.username} sent ${p.type === 'pdf' ? 'a PDF' : p.type === 'voice' ? 'a voice note' : 'a message'}`, route: '/leader/inbox/' + u.id });
@@ -234,12 +234,7 @@ export const inboxThread = {
       onSend: async (p) => {
         const messages = (d.dms[id] ||= []);
         const message = newMsg(p);
-        messages.push(message);
-        if (!(await saveState())) {
-          const index = messages.indexOf(message);
-          if (index >= 0) messages.splice(index, 1);
-          throw new Error('Your reply is still not saved. Check your connection and try again.');
-        }
+        await appendMessageAndPersist(messages, message, saveState, 'Your reply is still not saved. Check your connection and try again.');
         markRead(id, 'leader');
         notify([id], { type: 'dm', title: 'Message from your class representative', body: p.type === 'pdf' ? 'Sent you a PDF' : p.type === 'voice' ? 'Sent a voice note' : p.text.slice(0, 80), route: '/contact-rep' });
         void saveState();
@@ -280,7 +275,11 @@ export const lounge = {
       menu: (m) => (m.senderId === u.id || can('moderation') ? [{ k: 'delete', label: m.senderId === u.id ? 'Delete my message' : 'Delete as moderator', icon: 'trash', danger: true }] : []),
       onAction: async (k, m, { refresh }) => { if (k === 'delete' && (await confirmDialog({ title: 'Delete message?', message: 'It will be replaced by a note for all leaders.', confirmLabel: 'Delete', danger: true }))) { m.deleted = true; refresh(); } },
       canPin: () => true, me: () => u.id,
-      onSend: (p) => { const m = newMsg(p); d.leaderChat.push(m); mentions(m, d.leaderChat, communityOf(), '/leader/lounge', (t) => isLeader(t)); },
+      onSend: async (p) => {
+        const m = await appendMessageAndPersist(d.leaderChat, newMsg(p), saveState, 'Your message could not be saved. Check your connection and try again.');
+        mentions(m, d.leaderChat, communityOf(), '/leader/lounge', (t) => isLeader(t));
+        void saveState();
+      },
     });
   },
 };
@@ -363,7 +362,11 @@ export const groupChat = {
       canPin: () => can('moderation') || can('groups'), me: () => u.id,
       who: (m) => { const s = userById(m.senderId); return { mine: m.senderId === u.id, name: s?.username || 'Member', role: rolePart(s), user: s }; },
       removedText: (m) => (m.removedBy ? 'Removed by a leader' : 'This message was deleted'),
-      onSend: (p) => { const m = newMsg(p); g.messages.push(m); mentions(m, g.messages, c, '/chat/g/' + id, aud); },
+      onSend: async (p) => {
+        const m = await appendMessageAndPersist(g.messages, newMsg(p), saveState, 'Your message could not be saved. Check your connection and try again.');
+        mentions(m, g.messages, c, '/chat/g/' + id, aud);
+        void saveState();
+      },
       menu: (m) => {
         const out = [];
         if (m.senderId === u.id) out.push({ k: 'delete', label: 'Delete my message', icon: 'trash', danger: true });

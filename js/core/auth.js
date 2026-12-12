@@ -1,5 +1,5 @@
 import { S, blankData, defaultPrefs, login as setLocalSession, logout as clearLocalSession } from './store.js';
-import { clearBlobCache } from './storage.js';
+import { clearBlobCache, saveState } from './storage.js';
 let activeUser=null, lastAuthError='';
 const api=async(action,body={})=>{const r=await fetch('/api/auth',{method:action==='me'?'GET':'POST',credentials:'include',headers:{'content-type':'application/json'},body:action==='me'?undefined:JSON.stringify({action,...body})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Account request failed.');return d;};
 function clearAuthenticatedState(){activeUser=null;clearBlobCache();S.users=[];S.data={};S.notifs={};clearLocalSession();}
@@ -21,7 +21,10 @@ export async function publishCommunity(communityId, setupStep = 6){return api('p
 export async function resetPassword(email,recoveryCode,newPassword){const d=await api('forgot-reset',{email,recoveryCode,newPassword});const user=applyUser(d.user,d.directory);return {user,recoveryCode:d.recoveryCode};}
 export async function setRecovery(email,password){const d=await api('set-recovery',{email,password});applyUser(d.user);return d.recoveryCode;}
 export async function signInAccount(username,password){const d=await api('login',{username,password});return applyUser(d.user,d.directory);}
-export async function signOutAccount(){try{await api('logout');}finally{clearAuthenticatedState();}}
+export async function signOutAccount(){
+ if(!(await saveState()))throw new Error('Your changes are not saved yet. Check your connection and try logging out again.');
+ try{await api('logout');}finally{clearAuthenticatedState();}
+}
 export async function deleteAccount(){await api('delete');clearAuthenticatedState();}
 export async function updateRemoteUsername(username){const d=await api('update',{username});applyUser(d.user);}
 export async function reviewLeaderApplication(userId, decision){const d=await api('review-leader',{userId,decision});if(Array.isArray(d.users))S.users=d.users.map(u=>({...u,prefs:{...defaultPrefs(),...(u.prefs||{})}}));return d.user;}

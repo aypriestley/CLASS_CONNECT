@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { guard } from '../server/handlers/_lib.js';
 import authHandler from '../server/handlers/auth.js';
+import classDataHandler from '../server/handlers/class-data.js';
 import { visibleClassData, enforceDmWriteAccess, preservePrivateData } from '../server/handlers/class-data.js';
+import { appendMessageAndPersist } from '../js/core/chat-persistence.js';
 const api=readFileSync('api/[...path].js','utf8');
 assert.match(api,/bodyParser:\s*false/,'Raw request body remains available for Paystack webhook signature verification');
 for(const route of ['auth','class-data','cleanup-messages','dm-presence','download-url','github-download','file-download','paystack-webhook','platform-admin','upload-file','vip-payment'])assert.ok(api.includes(`${route}:`)||api.includes(`'${route}':`),`API route ${route} remains dispatched`);
@@ -17,6 +20,18 @@ assert.match(auth,/aypriestley/);assert.match(auth,/vipLifetime/);
 const cleanup=readFileSync('server/handlers/cleanup-messages.js','utf8');
 assert.match(cleanup,/RETENTION_MS=60\*24\*60\*60\*1000/);assert.match(cleanup,/deleteStoredFile/);
 console.log('API contract checks passed. Live Supabase, Paystack and Vercel tests require deployment credentials and are not simulated here.');
+const persistedMessages=[];
+const persistedMessage={id:'saved-message'};
+await appendMessageAndPersist(persistedMessages,persistedMessage,async()=>true,'Save failed');
+assert.deepEqual(persistedMessages,[persistedMessage],'A message remains in the list only after its save succeeds');
+const rejectedMessages=[];
+await assert.rejects(appendMessageAndPersist(rejectedMessages,{id:'rejected-message'},async()=>false,'Save failed'),/Save failed/);
+assert.deepEqual(rejectedMessages,[],'A failed save removes the optimistic message so the composer can retry');
+const chatSource=readFileSync('js/views/chat.js','utf8');
+for(const expression of [/appendMessageAndPersist\(d\.chat/,/appendMessageAndPersist\(g\.messages/,/appendMessageAndPersist\(d\.leaderChat/])assert.match(chatSource,expression,'Every shared chat type persists messages before reporting success');
+const authSource=readFileSync('js/core/auth.js','utf8');
+const signOutSource=authSource.slice(authSource.indexOf('export async function signOutAccount()'));
+assert.ok(signOutSource.indexOf('await saveState()')>=0&&signOutSource.indexOf('await saveState()')<signOutSource.indexOf("api('logout')"),'Logout flushes class data before clearing the session');
 const routeEntry=(await import('../api/[...path].js')).default;
 const response={headers:{},setHeader(k,v){this.headers[k]=v},end(v){this.body=v}};
 await routeEntry({method:'GET',query:{path:'config'},headers:{}},response);
@@ -38,6 +53,57 @@ assert.throws(()=>enforceDmWriteAccess(student,'community-1',original,{dms:{[oth
 assert.deepEqual(preservePrivateData(student,original,{dms:{[studentId]:[oldMessage,ownMessage]}}).dms[otherId],original.dms[otherId],'Student saves preserve every other private thread');
 const leaderMessage={id:'m5',senderId:leaderId,ts:5,type:'text',text:'Reply'};
 enforceDmWriteAccess(leader,'community-1',original,{dms:{[studentId]:[oldMessage,leaderMessage]}},[student,leader]);
+const savedEnv={url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SERVICE_ROLE_KEY,secret:process.env.AUTH_SECRET,fetch:globalThis.fetch};
+const liveCommunityId='abcdef0123456789abcdef0123456789';
+const mockAccounts=[
+  {id:studentId,username:'student',role:'student',status:'active',is_admin:false,community_id:liveCommunityId,account_data:{}},
+  {id:leaderId,username:'leader',role:'leader',status:'active',is_admin:false,community_id:liveCommunityId,account_data:{founding:true,perms:{inbox:true}}},
+];
+let storedCommunity={community_id:liveCommunityId,data:{chat:[],leaderChat:[],dms:{}},updated_by:null,updated_at:new Date(Date.now()-5000).toISOString()};
+process.env.SUPABASE_URL='https://supabase.test';
+process.env.SUPABASE_SERVICE_ROLE_KEY='test-service-role-key-0123456789';
+process.env.AUTH_SECRET='test-auth-secret-0123456789-abcdef';
+const mockResponse=(body=[],status=200)=>({ok:status>=200&&status<300,status,text:async()=>body.length?JSON.stringify(body):''});
+globalThis.fetch=async(input,options={})=>{
+  const url=new URL(String(input));
+  const table=url.pathname.split('/').pop();
+  const method=options.method||'GET';
+  if(table==='cc_accounts')return mockResponse(mockAccounts);
+  if(table==='cc_community_data'){
+    if(method==='GET')return mockResponse(storedCommunity?[storedCommunity]:[]);
+    if(method==='POST'){storedCommunity=JSON.parse(options.body)[0];return mockResponse([]);}
+  }
+  if(table==='cc_communities')return mockResponse([]);
+  if(table==='cc_notifications')return mockResponse([]);
+  return mockResponse({error:'Unexpected mocked Supabase request'},500);
+};
+const sessionFor=(id)=>{const payload=Buffer.from(JSON.stringify({id,exp:Date.now()+60000})).toString('base64url');return `${payload}.${createHmac('sha256',process.env.AUTH_SECRET).update(payload).digest('base64url')}`;};
+const invokeClassData=async(id,method,body,query={})=>{
+  const res={headers:{},setHeader(k,v){this.headers[k]=v;},end(v){this.body=v;}};
+  await classDataHandler({method,query,headers:{cookie:`cc_session=${sessionFor(id)}`,host:'class-connect.test',origin:'https://class-connect.test'},body},res);
+  return {status:res.statusCode,body:JSON.parse(res.body)};
+};
+try{
+  const firstSha=storedCommunity.updated_at;
+  const generalMessage={id:'general-test',senderId:studentId,ts:10,type:'text',text:'General test'};
+  const studentDm={id:'student-dm-test',senderId:studentId,ts:11,type:'text',text:'Private test'};
+  const studentWrite=await invokeClassData(studentId,'POST',{communityId:liveCommunityId,community:{id:liveCommunityId,school:'Test',dept:'CS',level:100,status:'published'},data:{chat:[generalMessage],leaderChat:[],dms:{[studentId]:[studentDm]}},notifications:[],sha:firstSha});
+  assert.equal(studentWrite.status,200,'A valid student chat/DM write is accepted by the class-data API');
+  assert.equal(storedCommunity.data.chat.length,1,'General chat reaches the Supabase-backed store');
+  assert.equal(storedCommunity.data.dms[studentId].length,1,'A student DM reaches the Supabase-backed store');
+  const leaderReply={id:'leader-dm-test',senderId:leaderId,ts:12,type:'text',text:'Reply test'};
+  const leaderWrite=await invokeClassData(leaderId,'POST',{communityId:liveCommunityId,community:{id:liveCommunityId,school:'Test',dept:'CS',level:100,status:'published'},data:{...storedCommunity.data,dms:{[studentId]:[studentDm,leaderReply]}},notifications:[],sha:storedCommunity.updated_at});
+  assert.equal(leaderWrite.status,200,'An inbox-authorized leader can reply to the student thread');
+  const studentRead=await invokeClassData(studentId,'GET',undefined,{communityId:liveCommunityId});
+  assert.equal(studentRead.status,200,'The student can reload shared class data');
+  assert.equal(studentRead.body.data.dms[studentId].length,2,'The student receives the saved leader reply on read-back');
+  assert.deepEqual(Object.keys(studentRead.body.data.dms),[studentId],'The API still hides every other student DM thread');
+}finally{
+  globalThis.fetch=savedEnv.fetch;
+  if(savedEnv.url===undefined)delete process.env.SUPABASE_URL;else process.env.SUPABASE_URL=savedEnv.url;
+  if(savedEnv.key===undefined)delete process.env.SUPABASE_SERVICE_ROLE_KEY;else process.env.SUPABASE_SERVICE_ROLE_KEY=savedEnv.key;
+  if(savedEnv.secret===undefined)delete process.env.AUTH_SECRET;else process.env.AUTH_SECRET=savedEnv.secret;
+}
 const responseFactory=()=>({headers:{},setHeader(k,v){this.headers[k]=v},end(v){this.body=v}});
 for(let i=0;i<15;i++){const res=responseFactory();await authHandler({method:'POST',headers:{host:'class-connect.test',origin:'https://class-connect.test','x-forwarded-for':'192.0.2.210'},body:{action:'logout'}},res);assert.equal(res.statusCode,200,'Repeated logout remains successful');}
 const limitedReq={method:'POST',headers:{host:'class-connect.test',origin:'https://class-connect.test','x-forwarded-for':'192.0.2.210'}};
