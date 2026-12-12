@@ -736,7 +736,13 @@ button.tile{font:inherit;font-weight:650;font-size:13px}
 @media(min-width:700px){.plan-grid{grid-template-columns:repeat(2,1fr)}}
 .plan{position:relative;background:var(--surface);border:1.5px solid var(--line);border-radius:22px;padding:18px;box-shadow:var(--shadow),var(--glass-hi);display:flex;flex-direction:column;gap:12px}
 .plan.best{border-color:transparent;background:linear-gradient(var(--surface-solid),var(--surface-solid)) padding-box,linear-gradient(135deg,#4f7cff,#8e5cf0 55%,#e45bb0) border-box;box-shadow:0 18px 36px -18px rgba(110,80,240,.5)}
-.plan .ribbon{position:absolute;top:-11px;right:16px;font-size:11px;font-weight:700;letter-spacing:.04em;color:#fff;background:linear-gradient(135deg,#4f7cff,#8e5cf0);padding:4px 11px;border-radius:99px;box-shadow:0 6px 14px -6px rgba(110,80,240,.8)}
+.plan .plan-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-height:26px}
+.plan .ribbon{position:static;flex:none;font-size:11.5px;font-weight:750;letter-spacing:.03em;color:#fff;background:linear-gradient(135deg,#4f7cff,#8e5cf0);padding:4px 11px;border-radius:99px;white-space:nowrap}
+.plan .save-line{font-size:13px;line-height:1.45;color:var(--ink-2);background:var(--t-teal-bg);border-radius:12px;padding:9px 12px}
+.plan .save-line b{color:var(--ink)}
+.plan{min-width:0;overflow:hidden}
+.plan li>span{min-width:0}
+.plan li .ic{flex:none}
 .plan .pn{font-weight:700;font-size:14px;color:var(--muted);letter-spacing:.02em}
 .plan .price{font-size:34px;font-weight:700;letter-spacing:-.04em;line-height:1}
 .plan .price small{font-size:14px;color:var(--muted);font-weight:600;letter-spacing:0}
@@ -843,3 +849,32 @@ button.tile{font:inherit;font-weight:650;font-size:13px}
 .vip-emblem-text{font-size:12px;font-weight:850;letter-spacing:.12em;color:var(--vip-t1,var(--teal-ink))}
 .co-gets{display:flex;flex-direction:column;gap:5px;margin:12px 0;font-size:13px}
 .co-gets span{display:flex;gap:7px;align-items:center}
+
+/* ---------- VIP message examples (payment area) ---------- */
+.look-note{font-size:12.5px;margin:-4px 0 10px}
+.style-opt .mini-bub{display:flex;flex-direction:column;gap:3px}
+.style-opt .mini-bub .mb-text{display:block;font-size:12.5px}
+.style-opt .mini-bub .mb-time{display:block;font-size:10px;color:var(--muted);text-align:right}
+.ex-compare{display:grid;gap:12px;grid-template-columns:1fr}
+@media(min-width:700px){.ex-compare{grid-template-columns:repeat(2,1fr)}}
+.ex-col{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.ex-cap{font-size:10.5px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.ex-msg{display:flex;gap:9px;align-items:flex-end;min-width:0}
+.ex-msg .avatar{flex:none}
+.ex-bubble{min-width:0;border-radius:16px 16px 16px 5px;padding:8px 12px;font-size:13.5px;background:var(--bubble,var(--surface-2,var(--bg)));border:1.5px solid var(--line)}
+.ex-name{font-size:12.5px;margin-bottom:2px}
+.ex-text{overflow-wrap:anywhere}
+.ex-time{display:block;text-align:right;color:var(--muted);font-size:10px;margin-top:2px}
+.ex-msg.vip-user-card .ex-bubble{border:1.5px solid transparent;background:linear-gradient(var(--vip-fill),var(--vip-fill)) padding-box,linear-gradient(135deg,var(--vip-a),var(--vip-b) 55%,var(--vip-c)) border-box;box-shadow:0 10px 26px -12px var(--vip-glow)}
+.ex-msg.vip-user-card{background:none}
+.ex-msg.vip-user-card::before{display:none}
+.ex-msg.vip-user-card .avatar{box-shadow:0 0 0 2px var(--surface-solid),0 0 0 4px var(--vip-b)}
+.co-example{margin:12px 0}
+.co-example>b{display:block;font-size:13px;margin-bottom:8px}
+.co-example .ex-compare{grid-template-columns:1fr;gap:8px}
+.co-example .ex-col{padding:10px}
+
+.vip-prices{flex-direction:column}
+.vip-prices .btn{flex:none;width:100%;min-width:0;white-space:normal;line-height:1.3;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;text-align:center}
+.save-chip{display:inline-block;font-size:11px;font-weight:750;padding:3px 9px;border-radius:99px;background:linear-gradient(135deg,#4f7cff,#8e5cf0);color:#fff;white-space:nowrap}
+.vip-see{display:block;margin-top:10px;font-size:13px;font-weight:650}

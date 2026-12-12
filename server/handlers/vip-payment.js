@@ -19,7 +19,8 @@ export default async function handler(req, res) {
       const plan = plans[String(input.plan || '')];
       if (!plan) return send(res, 400, { error: 'Choose a valid VIP plan.' });
       const origin = `https://${String(req.headers.host || '').replace(/[^a-zA-Z0-9.:-]/g, '')}`;
-      const emailAlias = `${String(user.username).toLowerCase()}.${user.id.slice(0, 10)}@checkout.classconnect.app`;
+      const realEmail = String(user.email || '').trim().toLowerCase();
+      const emailAlias = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(realEmail) ? realEmail : `${String(user.username).toLowerCase()}.${user.id.slice(0, 10)}@checkout.classconnect.app`;
       const response = await paystack('/transaction/initialize', {
         method: 'POST',
         body: JSON.stringify({

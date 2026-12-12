@@ -65,7 +65,7 @@ export async function updateLeaderApproval({communityId,applicantId,approverId,s
 export async function setPlatformSetting(settingKey,value){await rest('cc_platform_settings','on_conflict=setting_key',{method:'POST',headers:{prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify([{setting_key:settingKey,setting_value:value,updated_at:new Date().toISOString()}])});}
 export async function getPlatformSetting(settingKey){const rows=await rest('cc_platform_settings',`setting_key=eq.${encodeURIComponent(settingKey)}&select=setting_value`);return rows?.[0]?.setting_value??null;}
 
-// ---- Manager audit trail (table cc_audit_log; see CLASS-CONNECT-COMPLETE-SETUP.sql). Never blocks the action it records. ----
+// ---- Manager audit trail (table cc_audit_log; see supabase-vip-update-v4.sql). Never blocks the action it records. ----
 export async function audit(actor,action,details={}){try{await rest('cc_audit_log','',{method:'POST',headers:{prefer:'return=minimal'},body:JSON.stringify([{actor_id:String(actor?.id||''),actor_username:String(actor?.username||''),action:String(action).slice(0,60),details,created_at:new Date().toISOString()}])})}catch(e){console.warn('Audit log unavailable:',e.message)}}
 export async function listAudit(limit=100){try{return(await rest('cc_audit_log',`select=*&order=created_at.desc&limit=${Math.min(Number(limit)||100,300)}`))||[]}catch{return[]}}
 // ---- Invite codes: derived from the community id and AUTH_SECRET, so nothing extra needs storing. ----

@@ -1,5 +1,5 @@
 // CLASS CONNECT service worker: precaches the complete first-party app shell.
-const VERSION = 'cc-v15-invites-recovery';
+const VERSION = 'cc-v16-vip-v5';
 const SHELL = [
   '/',
   '/index.html',
