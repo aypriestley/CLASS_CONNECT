@@ -17,8 +17,16 @@ const handlers = {
   'upload-url': () => import('../server/handlers/upload-url.js'),
   'vip-payment': () => import('../server/handlers/vip-payment.js'),
 };
+
+function routeName(req) {
+  const queryPath = req.query?.path;
+  const queryValue = Array.isArray(queryPath) ? queryPath.join('/') : queryPath;
+  const urlPath = String(req.url || '').split('?')[0].replace(/^\/api\/?/, '');
+  return decodeURIComponent(String(queryValue || urlPath).split('/')[0] || '').trim().toLowerCase();
+}
+
 export default async function handler(req, res) {
-  const route = String(req.query?.path || '').split('/')[0];
+  const route = routeName(req);
   const load = handlers[route];
   if (!load) { res.statusCode = 404; res.setHeader('content-type','application/json'); return res.end(JSON.stringify({error:'API route not found.'})); }
   const mod = await load();
