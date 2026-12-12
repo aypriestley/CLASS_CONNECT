@@ -29,9 +29,14 @@ await assert.rejects(appendMessageAndPersist(rejectedMessages,{id:'rejected-mess
 assert.deepEqual(rejectedMessages,[],'A failed save removes the optimistic message so the composer can retry');
 const chatSource=readFileSync('js/views/chat.js','utf8');
 const chatUiSource=readFileSync('js/core/chatui.js','utf8');
-assert.doesNotMatch(chatUiSource,/Recorder|toggleVoice|data-c=\"mic\"|aria-label=\"Play voice note\"/,'Chat UI no longer exposes audio recording or playback');
+assert.doesNotMatch(chatUiSource,/Recorder|toggleVoice|data-c="mic"|aria-label="Play voice note"/,'Chat UI no longer exposes audio recording or playback');
 assert.doesNotMatch(chatSource,/allowVoice:\s*true/,'No chat screen enables voice sending');
 for(const expression of [/appendMessageAndPersist\(d\.chat/,/appendMessageAndPersist\(g\.messages/,/appendMessageAndPersist\(d\.leaderChat/])assert.match(chatSource,expression,'Every shared chat type persists messages before reporting success');
+const pwaSource=readFileSync('js/core/pwa.js','utf8');
+assert.match(pwaSource,/beforeinstallprompt/,'PWA captures native install prompts');
+assert.match(pwaSource,/navigator\.serviceWorker\.register\('\/sw\.js'\)/,'PWA registers its service worker');
+assert.doesNotMatch(pwaSource,/addEventListener\('load'/,'PWA setup does not wait for a load event that may have already fired');
+assert.match(readFileSync('sw.js','utf8'),/cc-v18-pwa-install-fix/,'PWA cache version changes when install assets change');
 const authSource=readFileSync('js/core/auth.js','utf8');
 const signOutSource=authSource.slice(authSource.indexOf('export async function signOutAccount()'));
 assert.ok(signOutSource.indexOf('await saveState()')>=0&&signOutSource.indexOf('await saveState()')<signOutSource.indexOf("api('logout')"),'Logout flushes class data before clearing the session');

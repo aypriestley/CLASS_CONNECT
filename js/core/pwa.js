@@ -5,6 +5,10 @@ import { openSheet, toast, registerActions } from './ui.js';
 let deferred = null;
 const DISMISS = 'cc.installBannerDismissed';
 const FLAG = 'cc.installed';
+let pwaInitialized = false;
+
+// App startup awaits network requests, so capture the browser event as soon as this module loads.
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; });
 
 export const isStandalone = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
 const flagged = () => { try { return localStorage.getItem(FLAG) === '1'; } catch (e) { return false; } };
@@ -18,18 +22,18 @@ const isAndroid = /android/i.test(ua);
 function hideButtons() { document.querySelectorAll('[data-pwa]').forEach((n) => (n.hidden = true)); }
 
 export function initPwa() {
-  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; });
+  if (pwaInitialized) return;
+  pwaInitialized = true;
   addEventListener('appinstalled', () => { deferred = null; try { localStorage.setItem(FLAG, '1'); } catch (e) { /* ignore */ } hideButtons(); toast('CLASS CONNECT installed.', 'ok'); });
   matchMedia('(display-mode: standalone)').addEventListener?.('change', (e) => e.matches && hideButtons());
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-    addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js').then((reg) => {
-        reg.addEventListener('updatefound', () => {
-          const w = reg.installing;
-          w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) toast('A new version is ready. Close and reopen the app to update.'); });
-        });
-      }).catch(() => { /* app still works without offline support */ });
-    });
+    navigator.serviceWorker.register('/sw.js').then((reg) => {
+      reg.addEventListener('updatefound', () => {
+        const w = reg.installing;
+        w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) toast('A new version is ready. Close and reopen the app to update.'); });
+      });
+      void reg.update().catch(() => {});
+    }).catch(() => { /* app still works without offline support */ });
   }
 }
 
@@ -61,7 +65,7 @@ registerActions({
       p.prompt();
       const { outcome } = await p.userChoice.catch(() => ({ outcome: 'dismissed' }));
       if (outcome === 'accepted') { try { localStorage.setItem(FLAG, '1'); } catch (e) { /* ignore */ } hideButtons(); }
-      else toast('Install cancelled. You can install any time from Account.');
+      else toast('Install cancelled. You can try again from Account.');
       return;
     }
     instructions();
