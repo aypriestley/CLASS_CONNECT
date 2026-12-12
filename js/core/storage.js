@@ -6,7 +6,7 @@ import { remoteOn, loadConfig } from './config.js';
 
 const CACHE_PREFIX = 'cc.user-cache.v2:';
 let saveTimer = null, syncTimer = null, presenceTimer = null, warned = false, last = '', listenersAttached = false;
-let remoteSha = null, lastServerSnapshot = '', saveFlight = null, syncing = false;
+let remoteSha = null, lastServerSnapshot = '', saveFlight = null, syncing = false, loadedUserKey = '';
 const replacer = (k, v) => (k === 'url' || k === 'blob' ? undefined : v);
 const currentUser = () => S.session && !S.sandbox ? S.users.find((u) => u.id === S.session) : null;
 const cacheKey = (user) => user ? `${CACHE_PREFIX}${user.id}:${user.communityId || 'none'}` : null;
@@ -71,9 +71,11 @@ async function pullRemote(user, { force = false } = {}) {
 export async function loadState() {
   const user = currentUser();
   if (!user) return;
+  const userKey = `${user.id}:${user.communityId || 'none'}`;
+  if (loadedUserKey !== userKey) { loadedUserKey = userKey; remoteSha = null; lastServerSnapshot = ''; last = ''; }
   await loadConfig();
   if (remoteOn()) {
-    try { await pullRemote(user, { force: true }); return; }
+    try { if (await pullRemote(user, { force: true })) return; }
     catch (error) {
       console.warn('Shared class data could not be loaded:', error.message);
       import('./ui.js').then((ui) => ui.toast(`Could not load the latest class data: ${error.message || 'The server could not reach Supabase.'}`, 'err'));

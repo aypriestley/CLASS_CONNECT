@@ -1,5 +1,5 @@
 // CLASS CONNECT service worker: precaches the complete first-party app shell.
-const VERSION = 'cc-v18-pwa-install-fix';
+const VERSION = 'cc-v19-login-history-fix';
 const SHELL = [
   '/',
   '/index.html',

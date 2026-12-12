@@ -1,6 +1,8 @@
-// Tiny hash router. Routes are [pattern, view, access] tuples registered by app.js.
+// Tiny hash router. In-app navigation replaces the current route so browser Back
+// returns to the app's main interface instead of replaying every screen visited.
 let routes = [];
 let renderer = () => {};
+let backHandled = false;
 export const setRoutes = (r) => (routes = r.map(([p, view, access]) => {
   const keys = [];
   const re = new RegExp('^' + p.replace(/:([a-zA-Z]+)/g, (_, k) => (keys.push(k), '([^/]+)')) + '/?$');
@@ -14,10 +16,16 @@ export function match(path) {
   }
   return null;
 }
+function replaceRoute(path) {
+  const next = `${location.pathname}${location.search}#${path}`;
+  history.replaceState(history.state, '', next);
+}
 export function go(path, { replace = false } = {}) {
   if (here() === path) return rerender();
-  if (replace) location.replace('#' + path);
-  else location.hash = path;
+  // Route changes never create a chain of browser-history entries. The browser's
+  // one guarded entry is reserved for returning to the main interface.
+  replaceRoute(path);
+  renderer(false);
 }
 export function rerender() {
   const sc = document.querySelector('.main');
@@ -26,8 +34,27 @@ export function rerender() {
   const sc2 = document.querySelector('.main');
   if (sc2) sc2.scrollTop = top;
 }
-export function start(fn) {
+export function start(fn, backRoute = () => '/') {
   renderer = fn;
-  addEventListener('hashchange', () => fn(false));
+  // Keep a single in-app sentinel. The first browser Back consumes it and
+  // routes to the interface; the next Back leaves the website as usual.
+  if (!history.state?.ccBackGuard) history.pushState({ ...(history.state || {}), ccBackGuard: true }, '', location.href);
+  addEventListener('popstate', () => {
+    if (backHandled) return;
+    backHandled = true;
+    go(backRoute(), { replace: true });
+  });
+  addEventListener('hashchange', () => {
+    // Also normalize legacy/direct hash changes into the current route entry.
+    replaceRoute(here());
+    fn(false);
+  });
+  document.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const anchor = event.target.closest?.('a[href^="#/"]');
+    if (!anchor || anchor.target || anchor.hasAttribute('download')) return;
+    event.preventDefault();
+    go(decodeURI(anchor.getAttribute('href').slice(1)));
+  });
   fn(false);
 }
