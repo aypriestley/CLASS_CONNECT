@@ -13,7 +13,7 @@ export const authConfigured=()=>true;
 export const getAuthUser=()=>activeUser;
 export const authStatusMessage=()=>lastAuthError;
 export async function refreshDirectory(){return true;}
-export async function hydrateSignedInUser(){try{const d=await api('me');if(!d.user){clearAuthenticatedState();return null;}lastAuthError='';return applyUser(d.user,d.directory);}catch(e){lastAuthError=e.message;clearAuthenticatedState();return null;}}
+export async function hydrateSignedInUser(){try{const d=await api('me');if(d.directory)populateDirectory(d.directory);if(!d.user){clearAuthenticatedState();return null;}lastAuthError='';return applyUser(d.user,d.directory);}catch(e){lastAuthError=e.message;clearAuthenticatedState();return null;}}
 export async function signUpAccount(details){const d=await api('register',details);resetSyncState();const user=applyUser(d.user,d.directory);await loadState();return {needsVerification:false,user,recoveryCode:d.recoveryCode||''};}
 export async function resolveInvite(code){const d=await api('resolve-invite',{code});return d.community;}
 export async function getInviteCode(communityId){const d=await api('invite-code',communityId?{communityId}:{});return d.code;}
