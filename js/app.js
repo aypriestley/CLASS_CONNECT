@@ -26,15 +26,15 @@ import { vip as vipView } from './views/vip.js';
 let paymentNotice = null;
 // Restore the signed-in account from the secure server cookie before rendering routes.
 async function boot() {
-  await loadConfig();
+  await startupTimeout(loadConfig(), 'The connection timed out while loading CLASS CONNECT.');
   if (remoteOn()) clearBlobCache(); // remove any legacy on-device copies when private cloud files are enabled
-  await initAuth();
+  await startupTimeout(initAuth(), 'The connection timed out while checking your session.');
   const paystackReference = new URLSearchParams(location.search).get('reference');
   if (paystackReference && location.search.includes('paystack_callback')) {
     try { await verifyVipPayment(paystackReference); history.replaceState(null, '', location.pathname + '#/vip'); paymentNotice = { ok: true, text: 'Payment verified. Your VIP membership is active.' }; }
     catch (error) { history.replaceState(null, '', location.pathname + '#/vip'); paymentNotice = { ok: false, text: error.message || 'We could not verify that payment yet. If you were charged, VIP will activate automatically once Paystack confirms it.' }; }
   }
-  await loadState(); // loads the shared class records from Supabase
+  await startupTimeout(loadState(), 'The connection timed out while loading your class data.'); // loads the shared class records from Supabase
   initTheme();
   initPwa();
   // Supabase is the shared class-data source; local storage is only an offline cache.
@@ -59,6 +59,15 @@ setRoutes([
 ]);
 
 const app = document.getElementById('app');
+
+// Always paint something before network/session hydration starts. On a slow
+// mobile connection, waiting on an API request with an empty #app looks like
+// a broken white page and gives the user no way to recover.
+const startupTimeout = (promise, message, ms = 20000) => Promise.race([
+  promise,
+  new Promise((_, reject) => setTimeout(() => reject(new Error(message)), ms)),
+]);
+app.innerHTML = '<div class="plain"><div class="plain-in"><h1 class="page-t">Loading CLASS CONNECT…</h1><p class="page-s">Checking your session and preparing your class space.</p></div></div>';
 
 const denied = (text) => `${header({ title: 'Access restricted', back: isLeader() ? '/leader' : '/home' })}${empty({ icon: 'lock', title: 'You do not have access', text })}`;
 
@@ -105,5 +114,5 @@ registerActions({ 'exit-example': () => { exitExample(); go('/', { replace: true
   locked: () => toast("You don't have permission for that. Ask the Founding Leader.", 'err') });
 boot().then(() => { start((rerender) => render.call(null, rerender)); if (paymentNotice) toast(paymentNotice.text, paymentNotice.ok ? 'ok' : 'err'); }).catch((error) => {
   const node = document.getElementById('app');
-  if (node) node.innerHTML = `<div class="plain"><div class="plain-in"><h1 class="page-t">CLASS CONNECT could not start</h1><p class="page-s">${String(error?.message || 'A startup error occurred.').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</p></div></div>`;
+  if (node) node.innerHTML = `<div class="plain"><div class="plain-in"><h1 class="page-t">CLASS CONNECT could not start</h1><p class="page-s">${String(error?.message || 'A startup error occurred.').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</p><p><a class="btn primary" href="${location.pathname}${location.search}">Try again</a></p></div></div>`;
 });
