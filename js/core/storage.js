@@ -6,7 +6,7 @@ import { remoteOn, loadConfig } from './config.js';
 
 const CACHE_PREFIX = 'cc.user-cache.v2:';
 let saveTimer = null, syncTimer = null, presenceTimer = null, warned = false, last = '', listenersAttached = false;
-let remoteSha = null, lastServerSnapshot = '', saveFlight = null, syncing = false, hydratedKey = null;
+let remoteSha = null, lastServerSnapshot = '', saveFlight = null, hydratedKey = null, pullFlight = null, pullFlightKey = '';
 const hydrationKey = (user) => `${user.id}:${user.communityId || 'none'}`;
 /** Forget everything about the previous session (called on log out / before a new login). */
 export function resetSyncState() { remoteSha = null; lastServerSnapshot = ''; last = ''; hydratedKey = null; }
@@ -36,6 +36,7 @@ function normalizeData(raw) {
   for (const key of ['announcements', 'assignments', 'questions', 'answers']) {
     d[key] = d[key].map((item) => ({ ...item, attachments: Array.isArray(item?.attachments) ? item.attachments : [] }));
   }
+  d.announcements = d.announcements.map((item) => ({ ...item, replies: Array.isArray(item?.replies) ? item.replies : [] }));
   d.assignments = d.assignments.map((item) => ({ ...item, replies: Array.isArray(item?.replies) ? item.replies : [] }));
   d.groups = d.groups.map((group) => ({ ...group, members: group?.members === 'all' ? 'all' : (Array.isArray(group?.members) ? group.members : []), messages: Array.isArray(group?.messages) ? group.messages : [] }));
   for (const [id, messages] of Object.entries(d.dms)) d.dms[id] = Array.isArray(messages) ? messages : [];
@@ -43,12 +44,20 @@ function normalizeData(raw) {
 }
 
 async function pullRemote(user, { force = false } = {}) {
-  if (!remoteOn() || !user?.communityId || syncing) return false;
-  syncing = true;
-  try {
+  if (!remoteOn() || !user?.communityId) return false;
+  const userKey = hydrationKey(user);
+  if (pullFlight) {
+    if (pullFlightKey === userKey) {
+      const loaded = await pullFlight.catch(() => false);
+      if (loaded || !force) return loaded;
+    } else await pullFlight.catch(() => false);
+  }
+  const flight = (async () => {
     const response = await fetch(remotePath(user.communityId), { credentials: 'include', cache: 'no-store' });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || 'Could not load shared class data.');
+    const activeUser = currentUser();
+    if (!activeUser || hydrationKey(activeUser) !== userKey) return false;
     const community = normalizeCommunity(result.community || communityFor(user), user);
     const data = normalizeData(result.data);
     const notifications = Array.isArray(result.notifications) ? result.notifications : [];
@@ -71,7 +80,11 @@ async function pullRemote(user, { force = false } = {}) {
       return true;
     }
     return false;
-  } finally { syncing = false; }
+  })();
+  pullFlight = flight;
+  pullFlightKey = userKey;
+  try { return await flight; }
+  finally { if (pullFlight === flight) { pullFlight = null; pullFlightKey = ''; } }
 }
 
 export async function loadState() {
@@ -164,13 +177,26 @@ async function sendPresenceHeartbeat() {
   try { await fetch('/api/dm-presence', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'heartbeat' }) }); } catch {}
 }
 
+async function refreshRemoteForCurrentUser() {
+  const user = currentUser();
+  if (!user || document.visibilityState === 'hidden') return;
+  try { await pullRemote(user); }
+  catch (error) { console.warn('Foreground class data refresh failed:', error.message); }
+}
+
 export function startAutosave() {
   if (!presenceTimer) { void sendPresenceHeartbeat(); presenceTimer = setInterval(() => { void sendPresenceHeartbeat(); }, 60000); }
   if (!saveTimer) saveTimer = setInterval(() => { void saveState(); }, 1500);
-  if (!syncTimer) syncTimer = setInterval(() => { const user = currentUser(); if (user) void pullRemote(user); }, 6000);
+  if (!syncTimer) syncTimer = setInterval(() => { void refreshRemoteForCurrentUser(); }, 6000);
   if (!listenersAttached) {
     addEventListener('pagehide', () => { void saveState(); });
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void saveState(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') void saveState();
+      else void refreshRemoteForCurrentUser();
+    });
+    addEventListener('focus', () => { void refreshRemoteForCurrentUser(); });
+    addEventListener('pageshow', () => { void refreshRemoteForCurrentUser(); });
+    addEventListener('online', () => { void refreshRemoteForCurrentUser(); });
     listenersAttached = true;
   }
   try { navigator.storage?.persist?.(); } catch {}

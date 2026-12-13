@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { send, guard, readJson, verifyUser, readStoreJson, writeStoreJson, audit, getAccounts } from './_lib.js';
 import { mergeMessageNotifications, notifyNewMessages } from './push.js';
 
@@ -50,11 +51,24 @@ function mergeRecords(current = [], incoming = []) {
   for (const item of Array.isArray(incoming) ? incoming : []) if (item?.id) byId.set(item.id, item);
   return [...byId.values()];
 }
-function mergeSharedData(current = {}, incoming = {}) {
+function mergeDiscussionRecords(current = [], incoming = []) {
+  const previous = new Map((Array.isArray(current) ? current : []).filter((item) => item?.id).map((item) => [item.id, item]));
+  const merged = mergeRecords(current, incoming);
+  return merged.map((item) => {
+    const old = previous.get(item.id);
+    const replies = mergeRecords(old?.replies, item.replies).map((reply) => {
+      const prior = (old?.replies || []).find((existing) => existing?.id === reply.id);
+      return prior?.deleted ? { ...prior, ...reply, deleted: true } : reply;
+    });
+    return old ? { ...old, ...item, replies } : { ...item, replies };
+  });
+}
+export function mergeSharedData(current = {}, incoming = {}) {
   const merged = { ...(current || {}) };
   for (const [key, value] of Object.entries(incoming || {})) {
     if (key === 'chat' || key === 'leaderChat' || key === 'dms' || key === 'groups' || key === 'dmRead' || key === 'chatRead') continue;
-    merged[key] = Array.isArray(value) && Array.isArray(current?.[key]) ? mergeRecords(current[key], value) : value;
+    if (key === 'announcements' || key === 'assignments') merged[key] = mergeDiscussionRecords(current?.[key], value);
+    else merged[key] = Array.isArray(value) && Array.isArray(current?.[key]) ? mergeRecords(current[key], value) : value;
   }
   merged.dmRead = mergeReadStamps(current.dmRead, incoming.dmRead);
   merged.chatRead = mergeChatReads(current.chatRead, incoming.chatRead);
@@ -145,13 +159,69 @@ export function enforceMessagePrivileges(actor, previous, next) {
 
 // Leader-only areas. A Student account can never change these, no matter what the browser sends.
 // The founding administrator and approved leaders are not restricted.
-const LEADER_ONLY_KEYS = ['leaderChat', 'announcements'];
+const LEADER_ONLY_KEYS = ['leaderChat', 'announcements', 'assignments'];
 export function enforceLeaderOnlyAreas(actor, previous, next) {
   const isLeaderActor = actor.isAdmin || (actor.role === 'leader' && actor.status === 'active');
   if (isLeaderActor) return;
   for (const key of LEADER_ONLY_KEYS) {
-    if (JSON.stringify(previous?.[key] ?? []) !== JSON.stringify(next?.[key] ?? [])) {
+    const oldValue = previous?.[key] ?? [];
+    const newValue = next?.[key] ?? [];
+    const contentOnly = (value) => key === 'announcements' || key === 'assignments'
+      ? (Array.isArray(value) ? value.map((entry) => { if (!entry || typeof entry !== 'object') return entry; const { replies, ...item } = entry; return { ...item, attachments: Array.isArray(item.attachments) ? item.attachments : [] }; }) : value)
+      : value;
+    if (JSON.stringify(contentOnly(oldValue)) !== JSON.stringify(contentOnly(newValue))) {
       throw new Error('Only approved leaders can change leader-only areas. A Student account cannot act as a Leader.');
+    }
+  }
+}
+export function enforceDiscussionWriteAccess(actor, previous = {}, next = {}) {
+  for (const key of ['announcements', 'assignments']) {
+    const oldItems = new Map((Array.isArray(previous[key]) ? previous[key] : []).filter((item) => item?.id).map((item) => [item.id, item]));
+    const moderator = actor.isAdmin || (actor.role === 'leader' && actor.status === 'active' && (actor.founding || actor.perms?.[key === 'announcements' ? 'announcements' : 'assignments']));
+    for (const item of Array.isArray(next[key]) ? next[key] : []) {
+      const oldReplies = new Map((oldItems.get(item.id)?.replies || []).filter((reply) => reply?.id).map((reply) => [reply.id, reply]));
+      const newReplies = new Map((Array.isArray(item.replies) ? item.replies : []).filter((reply) => reply?.id).map((reply) => [reply.id, reply]));
+      for (const [replyId, reply] of newReplies) {
+        const old = oldReplies.get(replyId);
+        if (!old && reply.authorId !== actor.id) throw new Error('A discussion reply must be posted from your signed-in account.');
+        if (old && JSON.stringify(old) !== JSON.stringify(reply) && old.authorId !== actor.id && !moderator) throw new Error('You cannot change another person’s discussion reply.');
+      }
+      for (const [replyId, old] of oldReplies) {
+        if (!newReplies.has(replyId) && old.authorId !== actor.id && !moderator) throw new Error('You cannot remove another person’s discussion reply.');
+      }
+    }
+  }
+}
+function addContentNotification(notifications, target, actor, event) {
+  if (!target || target.id === actor.id || target.status !== 'active') return;
+  const category = ({ announcement: 'announcements', assignment: 'assignments' })[event.type];
+  if (target.prefs?.[category] === false) return;
+  const list = Array.isArray(notifications[target.id]) ? notifications[target.id] : [];
+  list.unshift({ id: randomUUID(), read: false, ts: Date.now(), ...event });
+  notifications[target.id] = list.slice(0, 500);
+}
+function notifyContentChanges(actor, communityId, previous = {}, next = {}, accounts = [], notifications = {}) {
+  const members = accounts.filter((account) => account.communityId === communityId && account.status === 'active');
+  for (const key of ['announcements', 'assignments']) {
+    const eventType = key === 'announcements' ? 'announcement' : 'assignment';
+    const previousItems = new Map((Array.isArray(previous[key]) ? previous[key] : []).filter((item) => item?.id).map((item) => [item.id, item]));
+    for (const item of Array.isArray(next[key]) ? next[key] : []) {
+      if (!item?.id) continue;
+      if (!previousItems.has(item.id) && item.by === actor.id) {
+        for (const target of members) addContentNotification(notifications, target, actor, {
+          type: eventType, title: key === 'announcements' ? 'New announcement' : 'New assignment',
+          body: String(item.title || '').slice(0, 120), route: key === 'announcements' ? `/announcements/${item.id}` : '/assignments',
+        });
+      }
+      const oldReplies = new Set((previousItems.get(item.id)?.replies || []).map((reply) => reply?.id));
+      for (const reply of Array.isArray(item.replies) ? item.replies : []) {
+        if (!reply?.id || oldReplies.has(reply.id) || reply.authorId !== actor.id) continue;
+        const target = accounts.find((account) => account.id === item.by && account.communityId === communityId);
+        addContentNotification(notifications, target, actor, {
+          type: eventType, title: key === 'announcements' ? 'New reply on announcement' : 'New reply to assignment',
+          body: String(item.title || '').slice(0, 120), route: key === 'announcements' ? `/announcements/${item.id}` : '/assignments',
+        });
+      }
     }
   }
 }
@@ -190,12 +260,13 @@ export default async function handler(req, res) {
     const expectedSha = String(input.sha || '');
     if ((current.sha || '') !== expectedSha) input.data = mergeSharedData(previousData, input.data);
     input.data = preservePrivateData(user, previousData, input.data);
-    try { enforceLeaderOnlyAreas(user, current.data?.data || {}, input.data); enforceMessagePrivileges(user, current.data?.data || {}, input.data); } catch (error) { return send(res, 403, { error: error.message }); }
+    try { enforceLeaderOnlyAreas(user, current.data?.data || {}, input.data); enforceDiscussionWriteAccess(user, current.data?.data || {}, input.data); enforceMessagePrivileges(user, current.data?.data || {}, input.data); } catch (error) { return send(res, 403, { error: error.message }); }
     const removed = removedByManager(user, current.data?.data || {}, input.data);
     if (removed.length) await audit(user, 'delete-message', { communityId, count: removed.length, messages: removed.slice(0, 20) });
     const notifications = current.data?.notifications && typeof current.data.notifications === 'object' ? current.data.notifications : {};
     notifications[user.id] = input.notifications.slice(0, 500);
     const mergedNotifications = mergeMessageNotifications({ communityId, previousData: current.data?.data || {}, nextData: input.data, notifications, accounts });
+    notifyContentChanges(user, communityId, previousData, input.data, accounts, mergedNotifications);
     const mayEditCommunity = user.isAdmin || (user.role === 'leader' && user.status === 'active');
     const community = mayEditCommunity && input.community && typeof input.community === 'object' && input.community.id === communityId ? input.community : (current.data?.community || null);
     const next = { version: 1, communityId, community, data: input.data, notifications: mergedNotifications, updatedAt: Date.now(), updatedBy: user.id };

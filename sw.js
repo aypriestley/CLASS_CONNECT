@@ -1,5 +1,5 @@
 // CLASS CONNECT service worker: precaches the complete first-party app shell.
-const VERSION = 'cc-v24-push';
+const VERSION = 'cc-v25-discussion-refresh';
 const SHELL = [
   '/',
   '/index.html',
