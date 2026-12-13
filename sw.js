@@ -1,5 +1,5 @@
 // CLASS CONNECT service worker: precaches the complete first-party app shell.
-const VERSION = 'cc-v22-auth-route-recovery';
+const VERSION = 'cc-v23-logo-loader';
 const SHELL = [
   '/',
   '/index.html',
@@ -11,6 +11,7 @@ const SHELL = [
   '/icons/icon-512.png',
   '/icons/maskable-512.png',
   '/icons/apple-touch-icon.png',
+  '/icons/class-connect-loading.png',
   '/js/app.js',
   '/js/core/chatui.js',
   '/js/core/chat-persistence.js',

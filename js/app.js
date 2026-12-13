@@ -67,7 +67,7 @@ const startupTimeout = (promise, message, ms = 20000) => Promise.race([
   promise,
   new Promise((_, reject) => setTimeout(() => reject(new Error(message)), ms)),
 ]);
-app.innerHTML = '<div class="plain"><div class="plain-in"><h1 class="page-t">Loading CLASS CONNECT…</h1><p class="page-s">Checking your session and preparing your class space.</p></div></div>';
+app.innerHTML = '<div class="startup-loader" role="status" aria-live="polite"><img class="startup-loader-logo" src="/icons/class-connect-loading.png" alt="Class Connect"><p class="startup-loader-label">Loading Class Connect…</p><div class="startup-loader-bar" aria-hidden="true"><span></span></div></div>';
 
 const denied = (text) => `${header({ title: 'Access restricted', back: isLeader() ? '/leader' : '/home' })}${empty({ icon: 'lock', title: 'You do not have access', text })}`;
 

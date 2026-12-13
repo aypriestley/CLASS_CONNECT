@@ -37,7 +37,7 @@ const pwaSource=readFileSync('js/core/pwa.js','utf8');
 assert.match(pwaSource,/beforeinstallprompt/,'PWA captures native install prompts');
 assert.match(pwaSource,/navigator\.serviceWorker\.register\('\/sw\.js'\)/,'PWA registers its service worker');
 assert.doesNotMatch(pwaSource,/addEventListener\('load'/,'PWA setup does not wait for a load event that may have already fired');
-assert.match(readFileSync('sw.js','utf8'),/cc-v22-auth-route-recovery/,'PWA cache version changes when install assets change');
+assert.match(readFileSync('sw.js','utf8'),/cc-v23-logo-loader/,'PWA cache version changes when install assets change');
 const authSource=readFileSync('js/core/auth.js','utf8');
 const signOutSource=authSource.slice(authSource.indexOf('export async function signOutAccount()'));
 assert.ok(signOutSource.indexOf('await saveState()')>=0&&signOutSource.indexOf('await saveState()')<signOutSource.indexOf("api('logout')"),'Logout flushes class data before clearing the session');

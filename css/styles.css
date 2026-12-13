@@ -323,6 +323,12 @@ select:disabled{opacity:.6}
 /* ---------- public / onboarding ---------- */
 .plain{min-height:100dvh;display:flex;flex-direction:column}
 .plain-in{flex:1;width:100%;max-width:480px;margin:0 auto;padding:14px 20px 32px;display:flex;flex-direction:column}
+.startup-loader{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:var(--bg);color:var(--ink)}
+.startup-loader-logo{width:120px;height:120px;object-fit:cover;border-radius:24px;margin-bottom:18px}
+.startup-loader-label{margin:0 0 12px;font-size:16px;font-weight:700;letter-spacing:-.01em}
+.startup-loader-bar{width:min(220px,72vw);height:6px;overflow:hidden;border-radius:999px;background:color-mix(in srgb,var(--teal) 15%,transparent)}
+.startup-loader-bar span{display:block;width:42%;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--teal),var(--orange));animation:startup-loader-fill 1.25s ease-in-out infinite}
+@keyframes startup-loader-fill{0%{transform:translateX(-115%)}55%{transform:translateX(125%)}100%{transform:translateX(240%)}}
 .plain-top{display:flex;align-items:center;gap:6px;min-height:50px;margin-bottom:12px}
 .plain-top .logo-full{margin:0 auto}
 a.icon-btn[aria-label="Back"]+.logo-full{margin:0 auto}
