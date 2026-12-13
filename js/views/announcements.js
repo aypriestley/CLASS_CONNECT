@@ -8,6 +8,13 @@ import { saveState } from '../core/storage.js';
 
 const sorted = (d) => [...d.announcements].sort((a, b) => b.pinned - a.pinned || b.ts - a.ts);
 const fab = () => (can('announcements') ? `<div class="fab"><button class="btn orange" data-a="ann-new">${ic('plus', 18)} New announcement</button></div>` : '');
+function refreshAnnouncementReplyCount(id) {
+  const item = cdata().announcements.find((announcement) => announcement.id === id);
+  if (!item) return;
+  document.querySelectorAll('[data-ann-reply-count]').forEach((node) => {
+    if (node.dataset.annReplyCount === id) node.textContent = String(item.replies?.length || 0);
+  });
+}
 
 export const announcements = {
   render() {
@@ -30,7 +37,7 @@ export const announcement = {
     <div class="card ${vipUserClass(userById(a.by))}"><div style="display:flex;gap:6px;margin-bottom:8px">${a.pinned ? badge('Pinned', 'or') : ''}</div><h2 style="font-size:19px" class="wrap-any">${esc(a.title)}</h2>
     <p class="muted" style="font-size:13px;margin:4px 0 12px">${usernameHTML(userById(a.by))} · ${fmtDate(a.ts)}${a.edited ? ' · edited' : ''}</p><p class="q-body">${esc(a.body)}</p>
     ${a.attachments.length ? `<div class="hr"></div><h3 style="margin-bottom:8px">Attached documents</h3><div class="stack">${a.attachments.map((x) => pdfChip(x)).join('')}</div>` : ''}</div>
-    <div class="rowbtns"><button class="btn outline" data-a="ann-replies" data-id="${a.id}">${ic('chat', 17)} Replies (${a.replies.length})</button></div>
+    <div class="rowbtns"><button class="btn outline" data-a="ann-replies" data-id="${a.id}">${ic('chat', 17)} Replies (<span data-ann-reply-count="${esc(a.id)}">${a.replies.length}</span>)</button></div>
     ${ed ? `<div class="rowbtns"><button class="btn outline sm" data-a="ann-edit" data-id="${a.id}">${ic('edit', 16)} Edit</button><button class="btn outline sm" data-a="ann-pin" data-id="${a.id}">${ic('pin', 16)} ${a.pinned ? 'Unpin' : 'Pin'}</button><button class="btn danger-o sm" data-a="ann-del" data-id="${a.id}">${ic('trash', 16)} Delete</button></div>` : ''}`;
   },
 };
@@ -102,6 +109,7 @@ function announcementReplies(id) {
       return;
     }
     paint(false);
+    refreshAnnouncementReplyCount(id);
     toast('Reply posted.', 'ok');
   });
 }

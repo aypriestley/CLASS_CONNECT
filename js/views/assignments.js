@@ -8,16 +8,24 @@ import { saveState } from '../core/storage.js';
 
 const asg = (id) => cdata().assignments.find((a) => a.id === id);
 const late = (a) => a.due < Date.now();
+function refreshAssignmentReplyCount(id) {
+  const item = asg(id);
+  if (!item) return;
+  const count = item.replies.filter((reply) => !reply.deleted).length;
+  document.querySelectorAll('[data-as-reply-count]').forEach((node) => {
+    if (node.dataset.asReplyCount === id) node.textContent = `${count} ${count === 1 ? 'reply' : 'replies'}`;
+  });
+}
 
 export const assignments = {
   render() {
     const d = cdata(), ed = can('assignments');
     const list = [...d.assignments].sort((a, b) => a.due - b.due);
     const W = ed ? 168 : 96;
-    const card = (a) => { registerAtts(a.attachments); return `<div class="swipe" data-id="${a.id}"><div class="swipe-actions" style="width:${W}px"><button class="v" data-a="as-replies" data-id="${a.id}">${ic('eye', 22)}View Replies</button>${ed ? `<button class="m" data-a="as-manage" data-id="${a.id}" style="background:var(--orange)">${ic('sliders', 22)}Manage</button>` : ''}</div>
+    const card = (a) => { registerAtts(a.attachments); const replyCount = a.replies.filter((r) => !r.deleted).length; return `<div class="swipe" data-id="${a.id}"><div class="swipe-actions" style="width:${W}px"><button class="v" data-a="as-replies" data-id="${a.id}">${ic('eye', 22)}View Replies</button>${ed ? `<button class="m" data-a="as-manage" data-id="${a.id}" style="background:var(--orange)">${ic('sliders', 22)}Manage</button>` : ''}</div>
       <div class="swipe-card ${vipUserClass(userById(a.by))}" data-w="${W}"><div class="as-top"><span class="li-ic">${ic('file', 20)}</span><div class="grow"><b class="wrap-any">${esc(a.title)}</b><br><small class="muted">${esc(a.course)}</small><p style="font-size:13.5px;margin-top:4px" class="wrap-any">${esc(a.body)}</p></div></div>
       ${a.attachments.length ? `<div class="stack" style="margin-top:10px">${a.attachments.map((x) => pdfChip(x)).join('')}</div>` : ''}
-      <div class="as-meta"><span class="due ${late(a) ? 'late' : ''}">${late(a) ? 'Closed' : 'Due'}: ${fmtDate(a.due)}</span><button class="link-btn" data-a="as-toggle" aria-label="Show actions" style="margin-left:auto;display:flex;align-items:center;gap:5px">${ic('chat', 15)} ${a.replies.filter((r) => !r.deleted).length} ${a.replies.filter((r) => !r.deleted).length === 1 ? 'reply' : 'replies'}</button></div>
+      <div class="as-meta"><span class="due ${late(a) ? 'late' : ''}">${late(a) ? 'Closed' : 'Due'}: ${fmtDate(a.due)}</span><button class="link-btn" data-a="as-toggle" aria-label="Show actions" style="margin-left:auto;display:flex;align-items:center;gap:5px">${ic('chat', 15)} <span data-as-reply-count="${esc(a.id)}">${replyCount} ${replyCount === 1 ? 'reply' : 'replies'}</span></button></div>
       <div class="rowbtns" style="margin-top:10px"><a class="btn ${late(a) ? 'outline' : 'orange'} sm" href="#/answers/${a.id}">${ic('reply', 16)} ${late(a) ? 'View answers' : 'Post answer'}</a></div></div></div>`; };
     return `${header({ title: 'Assignments', sub: `${list.filter((a) => !late(a)).length} open`, back: '/academics' })}
     ${list.length ? `<p class="swipe-hint">${ic('chevL', 14)} Swipe a card left to reveal View Replies (or tap the replies count)</p>${list.map(card).join('')}` : empty({ icon: 'clipboard', title: 'No assignments yet', text: ed ? 'Create the first assignment for your class.' : 'New assignments from your leaders will appear here.' })}
@@ -122,7 +130,7 @@ function repliesSheet(id) {
     if (ids.size) notify([...ids], { type: 'mention', title: `${me().username} mentioned you`, body: `In a reply on "${item.title}"`, route: '/assignments' });
     const submit = s.el.querySelector('button.primary'); if (submit) { submit.disabled = true; submit.setAttribute('aria-busy', 'true'); }
     if (!(await saveState())) { item.replies = item.replies.filter((r) => r.id !== reply.id); paint(true); toast('Your reply could not be saved. Please try again.', 'err'); return; }
-    atts = []; paint(false); toast('Reply posted.', 'ok');
+    atts = []; paint(false); refreshAssignmentReplyCount(id); toast('Reply posted.', 'ok');
     const sc = s.el.querySelector('[data-list]'); sc.lastElementChild?.scrollIntoView({ block: 'nearest' });
   });
 }

@@ -152,10 +152,10 @@ function notifyContentChanges(actor, communityId, previous = {}, next = {}, acco
         if (!reply?.id || oldReplies.has(reply.id) || reply.authorId !== actor.id) continue;
         const target = accounts.find((a) => a.id === item.by && a.communityId === communityId);
         addNotification(notifications, target, actor, {
-          type: type === 'announcement' ? 'announcement' : 'assignment',
-          title: type === 'announcement' ? 'New reply on announcement' : 'New reply to assignment',
+          type: type === 'announcements' ? 'announcement' : 'assignment',
+          title: type === 'announcements' ? 'New reply on announcement' : 'New reply to assignment',
           body: String(item.title || '').slice(0, 120),
-          route: type === 'announcement' ? `/announcements/${item.id}` : '/assignments',
+          route: type === 'announcements' ? `/announcements/${item.id}` : '/assignments',
         });
       }
     }

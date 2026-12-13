@@ -107,12 +107,21 @@ function updateBadge(anchor, count) {
   if (!badge) { badge = document.createElement('span'); badge.className = 'dot'; anchor.appendChild(badge); }
   badge.textContent = String(count);
 }
+let pendingLiveRender = false;
+function renderLiveStateWhenSafe() {
+  const active = document.activeElement;
+  if (active?.matches('input,textarea,select')) { pendingLiveRender = true; return; }
+  pendingLiveRender = false;
+  rerender();
+}
+document.addEventListener('focusout', () => {
+  if (pendingLiveRender) setTimeout(() => { if (pendingLiveRender) renderLiveStateWhenSafe(); }, 0);
+});
 subscribe(() => {
   document.querySelectorAll('.side-link[href="#/notifications"], .bottom a[href="#/notifications"]').forEach((el) => updateBadge(el, unreadCount()));
   if (isLeader()) document.querySelectorAll('.side-link[href="#/leader/inbox"], .bottom a[href="#/leader/inbox"]').forEach((el) => updateBadge(el, dmUnreadForLeader()));
   if (here() === '/home' || here() === '/notifications' || here() === '/leader/inbox') {
-    const active = document.activeElement;
-    if (!active || !active.matches('input,textarea,select')) rerender();
+    renderLiveStateWhenSafe();
   }
 });
 

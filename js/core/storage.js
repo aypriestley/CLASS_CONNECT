@@ -170,13 +170,26 @@ async function sendPresenceHeartbeat() {
   try { await fetch('/api/dm-presence', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'heartbeat' }) }); } catch {}
 }
 
+async function refreshRemoteForCurrentUser() {
+  const user = currentUser();
+  if (!user || document.visibilityState === 'hidden') return;
+  try { await pullRemote(user); }
+  catch (error) { console.warn('Foreground class data refresh failed:', error.message); }
+}
+
 export function startAutosave() {
   if (!presenceTimer) { void sendPresenceHeartbeat(); presenceTimer = setInterval(() => { void sendPresenceHeartbeat(); }, 60000); }
   if (!saveTimer) saveTimer = setInterval(() => { void saveState(); }, 1500);
-  if (!syncTimer) syncTimer = setInterval(() => { const user = currentUser(); if (user) void pullRemote(user); }, 6000);
+  if (!syncTimer) syncTimer = setInterval(() => { void refreshRemoteForCurrentUser(); }, 6000);
   if (!listenersAttached) {
     addEventListener('pagehide', () => { void saveState(); });
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void saveState(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') void saveState();
+      else void refreshRemoteForCurrentUser();
+    });
+    addEventListener('focus', () => { void refreshRemoteForCurrentUser(); });
+    addEventListener('pageshow', () => { void refreshRemoteForCurrentUser(); });
+    addEventListener('online', () => { void refreshRemoteForCurrentUser(); });
     listenersAttached = true;
   }
   try { navigator.storage?.persist?.(); } catch {}
