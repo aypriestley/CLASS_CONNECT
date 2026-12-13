@@ -32,6 +32,13 @@ for(const expression of [/appendMessageAndPersist\(d\.chat/,/appendMessageAndPer
 const authSource=readFileSync('js/core/auth.js','utf8');
 const signOutSource=authSource.slice(authSource.indexOf('export async function signOutAccount()'));
 assert.ok(signOutSource.indexOf('await saveState()')>=0&&signOutSource.indexOf('await saveState()')<signOutSource.indexOf("api('logout')"),'Logout flushes class data before clearing the session');
+const shellSource=readFileSync('js/core/shell.js','utf8');
+assert.match(shellSource,/mode-banner manager-banner/,'The manager notice has a dedicated layout hook');
+assert.match(shellSource,/data-a="admin-switch"/,'The existing community switch remains available from the manager notice');
+assert.match(shellSource,/data-a="dismiss-manager-banner"/,'The existing manager-notice dismiss action is preserved');
+const styleSource=readFileSync('css/styles.css','utf8');
+assert.match(styleSource,/@media\(max-width:859px\)\s*\{\s*\.manager-banner\{position:absolute/,'The manager notice overlays content on phone-sized screens');
+assert.match(styleSource,/\.mode-banner\{[^}]*position:sticky/,'Other mode banners keep their existing in-flow layout');
 const routeEntry=(await import('../api/[...path].js')).default;
 const response={headers:{},setHeader(k,v){this.headers[k]=v},end(v){this.body=v}};
 await routeEntry({method:'GET',query:{path:'config'},headers:{}},response);
