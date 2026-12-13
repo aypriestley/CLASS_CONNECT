@@ -613,7 +613,7 @@ button.tile{font:inherit;font-weight:650;font-size:13px}
 .tag-chip,.tagchip{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:650;background:var(--t-coral-bg);color:var(--t-coral);border-radius:99px;padding:3px 10px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tag-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tagchip{background:var(--t-teal-bg);color:var(--t-teal)}
-.mode-banner{display:flex;align-items:flex-start;flex-wrap:wrap;gap:8px 10px;padding:9px 14px;background:var(--orange);color:#1a0d00;font-weight:650;font-size:13.5px;position:sticky;top:0;z-index:30;min-width:0}
+.mode-banner{display:flex;align-items:flex-start;flex-wrap:wrap;gap:8px 10px;padding:9px 14px;background:var(--orange);color:#1a0d00;font-weight:650;font-size:13.5px;position:absolute;left:0;right:0;top:0;z-index:30;min-width:0;box-shadow:0 4px 12px rgba(26,13,0,.14)}
 .mode-banner>span{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
 .mode-banner .btn{margin-left:auto;flex:0 0 auto;background:#1a0d00;color:#fff;border:0}
 @media(max-width:380px){.bottom{margin-left:4px;margin-right:4px;padding:4px;gap:0}.bottom a{font-size:9.5px;padding-left:0;padding-right:0}.bottom .ni{width:38px}.mode-banner{padding:8px 10px;font-size:12.5px;gap:6px 8px}.mode-banner .btn{min-height:32px;padding:0 10px;font-size:12px}}
