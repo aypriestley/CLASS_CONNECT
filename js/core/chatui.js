@@ -126,7 +126,7 @@ export function mountChat(root, cfg) {
     comp.querySelector('textarea')?.focus(); // still inside the tap, so the phone keyboard stays open
     const results = await Promise.allSettled(jobs.map((j) => j.run));
     const failed = jobs.filter((_, i) => results[i].status === 'rejected');
-    if (!failed.length) return;
+    if (!failed.length) { refresh(true); return; }
     // Put back what could not be saved so nothing the person typed is lost.
     const reason = results.find((r) => r.status === 'rejected')?.reason;
     toast(reason?.message || 'Your message could not be sent. Please try again.', 'err');

@@ -29,6 +29,7 @@ await assert.rejects(appendMessageAndPersist(rejectedMessages,{id:'rejected-mess
 assert.deepEqual(rejectedMessages,[],'A failed save removes the optimistic message so the composer can retry');
 const chatSource=readFileSync('js/views/chat.js','utf8');
 const chatUiSource=readFileSync('js/core/chatui.js','utf8');
+assert.match(chatUiSource,/const failed = jobs\.filter[\s\S]*if\s*\(\s*!failed\.length\) \{ refresh\(true\); return; \}/,'Chat redraws after a message save completes');
 assert.doesNotMatch(chatUiSource,/Recorder|toggleVoice|data-c="mic"|aria-label="Play voice note"/,'Chat UI no longer exposes audio recording or playback');
 assert.doesNotMatch(chatSource,/allowVoice:\s*true/,'No chat screen enables voice sending');
 for(const expression of [/appendMessageAndPersist\(d\.chat/,/appendMessageAndPersist\(live\(\)\.messages/,/appendMessageAndPersist\(d\.leaderChat/])assert.match(chatSource,expression,'Every shared chat type persists messages before reporting success');
