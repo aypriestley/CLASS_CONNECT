@@ -1,4 +1,4 @@
-import { env, send, guard, readJson, verifyUser, readStoreJson, writeStoreJson, deleteCommunity, removeAccount, setPlatformSetting, audit, listAudit } from './_lib.js';
+import { env, send, guard, readJson, verifyUser, readStoreJson, writeStoreJson, upsertAccount, deleteCommunity, removeAccount, setPlatformSetting, audit, listAudit } from './_lib.js';
 
 const accountPath = 'class-connect-data/accounts.json';
 const communityPath = (id) => `class-connect-data/communities/${id}.json`;
@@ -82,7 +82,7 @@ export default async function handler(req, res) {
         target.vipGrantType = 'admin-grant';
       }
       target.vipStyle = ['aurora', 'royal', 'ember', 'starlight'].includes(target.vipStyle) ? target.vipStyle : 'aurora';
-      await writeStoreJson(accountPath, { version: 1, accounts }, accountDb.sha, `Founding administrator granted VIP to ${target.username}`);
+      await upsertAccount(target);
       await audit(actor, 'grant-vip', { userId: target.id, username: target.username, community: `${target.school || ''} · ${target.dept || ''} ${target.level || ''}L`, lifetime: !!target.vipLifetime, until: Number(target.vipUntil || 0) });
       return send(res, 200, { ok: true, username: target.username, vipLifetime: !!target.vipLifetime, vipUntil: Number(target.vipUntil || 0) });
     }

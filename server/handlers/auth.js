@@ -1,11 +1,10 @@
 import { randomBytes, scrypt as scryptCb, timingSafeEqual, createHmac } from 'node:crypto';
 import { promisify } from 'node:util';
-import { env, send, readJson, guard, getAccounts, saveAccounts, createLeaderApproval, updateLeaderApproval, inviteCode } from './_lib.js';
+import { env, send, readJson, guard, getAccounts, upsertAccount, removeAccount, createLeaderApproval, updateLeaderApproval, inviteCode } from './_lib.js';
 const scrypt = promisify(scryptCb);
 const ADMIN_USERNAME = 'aypriestley';
 const cookieName = 'cc_session';
 async function readDb(){return{accounts:await getAccounts(),sha:null};}
-async function writeDb(accounts){await saveAccounts(accounts);}
 const secret = () => { const s=env('AUTH_SECRET'); if(s.length<32) throw new Error('Set AUTH_SECRET in Vercel to a random value of at least 32 characters.'); return s; };
 function makeToken(user) { const payload=Buffer.from(JSON.stringify({id:user.id, exp:Date.now()+3650*86400000})).toString('base64url'); const sig=createHmac('sha256',secret()).update(payload).digest('base64url'); return `${payload}.${sig}`; }
 function readToken(req) { const raw=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1); if(!raw)return null; const [p,s]=raw.split('.'); if(!p||!s)return null; const expected=createHmac('sha256',secret()).update(p).digest(); let got; try{got=Buffer.from(s,'base64url')}catch{return null} if(got.length!==expected.length||!timingSafeEqual(got,expected))return null; try{const v=JSON.parse(Buffer.from(p,'base64url').toString()); return v.exp>Date.now()?v:null}catch{return null} }
@@ -88,7 +87,7 @@ async function handler(req,res) {
    if(!wantsAdmin&&db.accounts.some(a=>a.communityId&&a.communityId===community.communityId&&a.username.toLowerCase()===username.toLowerCase()))return send(res,409,{error:'Someone in this school and course already uses that username. Please choose another.'});
    const user={id:randomBytes(16).toString('hex'),username,role,status,founding:wantsAdmin?true:founding,isAdmin:wantsAdmin,perms:wantsAdmin?{announcements:true,resources:true,questions:true,answers:true,assignments:true,inbox:true,moderation:true,ghost:true,groups:true,members:true,applications:true,settings:true}:{},prefs:{assignments:true,announcements:true,academics:true,messages:true,updates:true},communityId:role==='leader'?community.communityId:community.communityId,school:role==='leader'?school:community.school,dept:role==='leader'?dept:community.dept,schoolId,deptId,level,position:String(input.position||''),customPosition:String(input.customPosition||''),communityStatus:role==='leader'?(community.communityStatus||'setup'):(community.communityStatus||'setup'),setupStep:community.setupStep||1,joined:Date.now(),salt,passwordHash};
    user.email=email; const recoveryCode=await setRecoveryCode(user);
-   db.accounts.push(user); await writeDb(db.accounts); if(role==='leader'&&status==='pending') await createLeaderApproval({communityId:user.communityId,applicantId:user.id}); setCookie(res,makeToken(user)); return send(res,201,{user:publicUser(user),recoveryCode,directory:makeDirectory(db.accounts,user)});
+   db.accounts.push(user); await upsertAccount(user); if(role==='leader'&&status==='pending') await createLeaderApproval({communityId:user.communityId,applicantId:user.id}); setCookie(res,makeToken(user)); return send(res,201,{user:publicUser(user),recoveryCode,directory:makeDirectory(db.accounts,user)});
   }
   if(action==='login'){
    const username=String(input.username||'').trim().toLowerCase();
@@ -116,7 +115,7 @@ async function handler(req,res) {
    if(!account||!(await recoveryMatches(account,input.recoveryCode)))return send(res,401,{error:'The email or recovery code is not correct.'});
    const h=await hashPassword(password);account.salt=h.salt;account.passwordHash=h.passwordHash;
    const recoveryCode=await setRecoveryCode(account);
-   await writeDb(db.accounts);setCookie(res,makeToken(account));
+   await upsertAccount(account);setCookie(res,makeToken(account));
    return send(res,200,{user:publicUser(account),recoveryCode,directory:makeDirectory(db.accounts,account)});
   }
   if(!token)return send(res,401,{error:'Please log in first.'});
@@ -132,7 +131,7 @@ async function handler(req,res) {
    if(!authorised)return send(res,403,{error:'Only an authorised community leader or the platform administrator can decide this application.'});
    target.status=decision==='approve'?'active':'rejected';
    if(decision==='approve')target.perms=target.perms||{};
-   await writeDb(db.accounts); await updateLeaderApproval({communityId:target.communityId,applicantId:target.id,approverId:actor.id,status:decision==='approve'?'approved':'rejected'});
+   await upsertAccount(target); await updateLeaderApproval({communityId:target.communityId,applicantId:target.id,approverId:actor.id,status:decision==='approve'?'approved':'rejected'});
    return send(res,200,{ok:true,user:publicUser(target),users:db.accounts.filter(a=>a.communityId===actor.communityId).map(publicUser)});
   }
   if(action==='invite-code'){
@@ -152,9 +151,9 @@ async function handler(req,res) {
     if(account.communityId===cid&&account.role==='leader'){
      account.communityStatus='published';
      account.setupStep=step;
+     await upsertAccount(account);
     }
    }
-   await writeDb(db.accounts);
    return send(res,200,{ok:true,communityId:cid,status:'published',setupStep:step});
   }
   if(action==='set-recovery'){
@@ -165,7 +164,7 @@ async function handler(req,res) {
    if(!EMAIL_RE.test(email))return send(res,400,{error:'Enter a valid email address.'});
    if(db.accounts.some((a,i)=>i!==index&&cleanEmail(a.email)===email))return send(res,409,{error:'That email already belongs to another account. Nobody can have two accounts.'});
    actor.email=email;const recoveryCode=await setRecoveryCode(actor);
-   await writeDb(db.accounts);
+   await upsertAccount(actor);
    return send(res,200,{user:publicUser(actor),recoveryCode});
   }
   if(action==='update-vip-style'){
@@ -174,11 +173,11 @@ async function handler(req,res) {
    const user=db.accounts[index];
    if(!(user.isAdmin||user.vipLifetime||Number(user.vipUntil||0)>Date.now()))return send(res,403,{error:'An active VIP membership is required to change your VIP look.'});
    user.vipStyle=style;
-   await writeDb(db.accounts);
+   await upsertAccount(user);
    return send(res,200,{user:publicUser(user)});
   }
-  if(action==='delete'){if(db.accounts[index].isAdmin)return send(res,403,{error:'The founding administrator account is protected.'});db.accounts.splice(index,1);await writeDb(db.accounts);clearCookie(res);return send(res,200,{ok:true});}
-  if(action==='update'){if(input.role!==undefined&&!db.accounts[index].isAdmin&&String(input.role)!==db.accounts[index].role)return send(res,403,{error:'An account role cannot be changed.'});const username=String(input.username||'').trim();if(db.accounts[index].isAdmin)return send(res,403,{error:'The administrator username is reserved and cannot be changed.'});if(!/^[A-Za-z0-9]{3,20}$/.test(username))return send(res,400,{error:'Invalid username.'});if(username.toLowerCase()===ADMIN_USERNAME)return send(res,409,{error:'That username is reserved.'});if(db.accounts.some((a,i)=>i!==index&&a.communityId&&a.communityId===db.accounts[index].communityId&&a.username.toLowerCase()===username.toLowerCase()))return send(res,409,{error:'Someone in your school and course already uses that username.'});db.accounts[index].username=username;await writeDb(db.accounts);return send(res,200,{user:publicUser(db.accounts[index])});}
+  if(action==='delete'){if(db.accounts[index].isAdmin)return send(res,403,{error:'The founding administrator account is protected.'});const gone=db.accounts[index];await removeAccount(gone.id);clearCookie(res);return send(res,200,{ok:true});}
+  if(action==='update'){if(input.role!==undefined&&!db.accounts[index].isAdmin&&String(input.role)!==db.accounts[index].role)return send(res,403,{error:'An account role cannot be changed.'});const username=String(input.username||'').trim();if(db.accounts[index].isAdmin)return send(res,403,{error:'The administrator username is reserved and cannot be changed.'});if(!/^[A-Za-z0-9]{3,20}$/.test(username))return send(res,400,{error:'Invalid username.'});if(username.toLowerCase()===ADMIN_USERNAME)return send(res,409,{error:'That username is reserved.'});if(db.accounts.some((a,i)=>i!==index&&a.communityId&&a.communityId===db.accounts[index].communityId&&a.username.toLowerCase()===username.toLowerCase()))return send(res,409,{error:'Someone in your school and course already uses that username.'});db.accounts[index].username=username;await upsertAccount(db.accounts[index]);return send(res,200,{user:publicUser(db.accounts[index])});}
   return send(res,400,{error:'Unknown account action.'});
  }catch(e){return send(res,503,{error:e.message||'Account service unavailable.'});}
 }

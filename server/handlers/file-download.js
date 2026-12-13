@@ -6,7 +6,7 @@ export default async function handler(req, res) {
   const uid = String(req.query?.uid || '');
   const exp = Number(req.query?.exp);
   const sig = String(req.query?.sig || '');
-  if (!/^(att|voice):[0-9a-f-]{36}$/i.test(key) || !/^[0-9a-f-]{36}$/i.test(uid) || !Number.isSafeInteger(exp) || exp < Math.floor(Date.now() / 1000) || exp > Math.floor(Date.now() / 1000) + 240 || !verifyFileSignature({ key, uid, exp, sig })) return send(res, 403, { error: 'This file link is invalid or has expired.' });
+  if (!/^(att|voice):[0-9a-f-]{36}$/i.test(key) || !/^([0-9a-f]{32}|[0-9a-f-]{36})$/i.test(uid) || !Number.isSafeInteger(exp) || exp < Math.floor(Date.now() / 1000) || exp > Math.floor(Date.now() / 1000) + 240 || !verifyFileSignature({ key, uid, exp, sig })) return send(res, 403, { error: 'This file link is invalid or has expired.' });
   try {
     const file = await getFileMetadata(key);
     if (!file) return send(res, 404, { error: 'File not found.' });

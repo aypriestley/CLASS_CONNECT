@@ -6,7 +6,10 @@ import { remoteOn, loadConfig } from './config.js';
 
 const CACHE_PREFIX = 'cc.user-cache.v2:';
 let saveTimer = null, syncTimer = null, presenceTimer = null, warned = false, last = '', listenersAttached = false;
-let remoteSha = null, lastServerSnapshot = '', saveFlight = null, syncing = false;
+let remoteSha = null, lastServerSnapshot = '', saveFlight = null, syncing = false, hydratedKey = null;
+const hydrationKey = (user) => `${user.id}:${user.communityId || 'none'}`;
+/** Forget everything about the previous session (called on log out / before a new login). */
+export function resetSyncState() { remoteSha = null; lastServerSnapshot = ''; last = ''; hydratedKey = null; }
 const replacer = (k, v) => (k === 'url' || k === 'blob' ? undefined : v);
 const currentUser = () => S.session && !S.sandbox ? S.users.find((u) => u.id === S.session) : null;
 const cacheKey = (user) => user ? `${CACHE_PREFIX}${user.id}:${user.communityId || 'none'}` : null;
@@ -62,6 +65,7 @@ async function pullRemote(user, { force = false } = {}) {
       S.notifs[user.id] = notifications;
       remoteSha = result.sha || null;
       lastServerSnapshot = snapshotFor(user);
+      hydratedKey = hydrationKey(user);
       try { localStorage.setItem(cacheKey(user), lastServerSnapshot); } catch {}
       emit();
       return true;
@@ -100,6 +104,12 @@ export async function saveState() {
     if (!warned) { warned = true; import('./ui.js').then((ui) => ui.toast('This phone could not save its offline cache.', 'err')); }
   }
   if (raw === lastServerSnapshot || !remoteOn() || !user.communityId) return true;
+  // Never push local (still empty) data to the server before the real class data has been loaded once.
+  if (hydratedKey !== hydrationKey(user)) {
+    try { await pullRemote(user, { force: true }); } catch { return false; }
+    if (hydratedKey !== hydrationKey(user)) return false;
+    if (snapshotFor(user) === lastServerSnapshot) return true;
+  }
   if (saveFlight) {
     await saveFlight.catch(() => false);
     if (snapshotFor(user) === lastServerSnapshot) return true;

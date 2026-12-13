@@ -1,8 +1,8 @@
 import { S, blankData, defaultPrefs, login as setLocalSession, logout as clearLocalSession } from './store.js';
-import { clearBlobCache, saveState } from './storage.js';
+import { clearBlobCache, saveState, loadState, resetSyncState } from './storage.js';
 let activeUser=null, lastAuthError='';
 const api=async(action,body={})=>{const r=await fetch('/api/auth',{method:action==='me'?'GET':'POST',credentials:'include',headers:{'content-type':'application/json'},body:action==='me'?undefined:JSON.stringify({action,...body})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Account request failed.');return d;};
-function clearAuthenticatedState(){activeUser=null;clearBlobCache();S.users=[];S.data={};S.notifs={};clearLocalSession();}
+function clearAuthenticatedState(){activeUser=null;resetSyncState();clearBlobCache();S.users=[];S.data={};S.notifs={};clearLocalSession();}
 function populateDirectory(directory){if(!directory)return;S.schools=directory.schools||[];S.departments=directory.departments||[];S.communities=(directory.communities||[]).map(c=>({...c,createdAt:Date.now(),courses:c.courses||['General'],features:c.features||{},settings:c.settings||{}}));if(Array.isArray(directory.users))S.users=directory.users.map(u=>({...u,prefs:{...defaultPrefs(),...(u.prefs||{})}}));}
 const ADMIN_VIEW_KEY='cc_admin_view';
 export const adminViewCommunity=()=>{try{return sessionStorage.getItem(ADMIN_VIEW_KEY)||'';}catch{return '';}};
@@ -14,13 +14,13 @@ export const getAuthUser=()=>activeUser;
 export const authStatusMessage=()=>lastAuthError;
 export async function refreshDirectory(){return true;}
 export async function hydrateSignedInUser(){try{const d=await api('me');if(!d.user){clearAuthenticatedState();return null;}lastAuthError='';return applyUser(d.user,d.directory);}catch(e){lastAuthError=e.message;clearAuthenticatedState();return null;}}
-export async function signUpAccount(details){const d=await api('register',details);const user=applyUser(d.user,d.directory);return {needsVerification:false,user,recoveryCode:d.recoveryCode||''};}
+export async function signUpAccount(details){const d=await api('register',details);resetSyncState();const user=applyUser(d.user,d.directory);await loadState();return {needsVerification:false,user,recoveryCode:d.recoveryCode||''};}
 export async function resolveInvite(code){const d=await api('resolve-invite',{code});return d.community;}
 export async function getInviteCode(communityId){const d=await api('invite-code',communityId?{communityId}:{});return d.code;}
 export async function publishCommunity(communityId, setupStep = 6){return api('publish-community',{communityId,setupStep});}
-export async function resetPassword(email,recoveryCode,newPassword){const d=await api('forgot-reset',{email,recoveryCode,newPassword});const user=applyUser(d.user,d.directory);return {user,recoveryCode:d.recoveryCode};}
+export async function resetPassword(email,recoveryCode,newPassword){const d=await api('forgot-reset',{email,recoveryCode,newPassword});resetSyncState();const user=applyUser(d.user,d.directory);await loadState();return {user,recoveryCode:d.recoveryCode};}
 export async function setRecovery(email,password){const d=await api('set-recovery',{email,password});applyUser(d.user);return d.recoveryCode;}
-export async function signInAccount(username,password){const d=await api('login',{username,password});return applyUser(d.user,d.directory);}
+export async function signInAccount(username,password){const d=await api('login',{username,password});resetSyncState();const user=applyUser(d.user,d.directory);await loadState();return user;}
 export async function signOutAccount(){
  if(!(await saveState()))throw new Error('Your changes are not saved yet. Check your connection and try logging out again.');
  try{await api('logout');}finally{clearAuthenticatedState();}

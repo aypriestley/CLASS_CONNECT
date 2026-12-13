@@ -175,6 +175,7 @@ export default async function handler(req, res) {
   try {
     const user = await verifyUser(req);
     if (!user) return send(res, 401, { error: 'Please log in first.' });
+    if (user.status !== 'active' && !user.isAdmin) return send(res, 403, { error: 'Your account is not active in this class.' });
     const input = await readJson(req, 4 * 1024 * 1024);
     const communityId = String(input.communityId || '');
     if (!validCommunity(communityId) || user.communityId !== communityId && !user.isAdmin) return send(res, 403, { error: 'You cannot update this class.' });
@@ -193,7 +194,8 @@ export default async function handler(req, res) {
     if (removed.length) await audit(user, 'delete-message', { communityId, count: removed.length, messages: removed.slice(0, 20) });
     const notifications = current.data?.notifications && typeof current.data.notifications === 'object' ? current.data.notifications : {};
     notifications[user.id] = input.notifications.slice(0, 500);
-    const community = input.community && typeof input.community === 'object' && input.community.id === communityId ? input.community : (current.data?.community || null);
+    const mayEditCommunity = user.isAdmin || (user.role === 'leader' && user.status === 'active');
+    const community = mayEditCommunity && input.community && typeof input.community === 'object' && input.community.id === communityId ? input.community : (current.data?.community || null);
     const next = { version: 1, communityId, community, data: input.data, notifications, updatedAt: Date.now(), updatedBy: user.id };
     try {
       await writeStoreJson(path, next, current.sha, 'CLASS CONNECT shared class data update');

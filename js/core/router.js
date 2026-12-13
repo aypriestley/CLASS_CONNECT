@@ -20,6 +20,11 @@ let trail = [];
 let replacing = false;
 let started = false;
 let sheetPops = 0;
+// History bookkeeping for the phone Back button. Entry 0 is always Home (the "exit anchor").
+// Every screen the app pushes is stamped with its position (ccIdx). A phone Back from any
+// deeper screen collapses straight to Home; one more Back then leaves the site.
+let idx = 0, fromPop = false, jumping = false, appBack = false;
+const stamp = () => { try { const st = history.state; if (st?.ccSheet) return; history.replaceState({ ...(st || {}), ccIdx: idx }, ''); } catch {} };
 function track(path) {
   if (replacing) { replacing = false; trail[trail.length ? trail.length - 1 : 0] = path; return; }
   if (trail.length > 1 && trail[trail.length - 2] === path) trail.pop();
@@ -34,7 +39,7 @@ export function go(path, { replace = false } = {}) {
 /** Go back one screen: use real history when the previous screen is the wanted one, otherwise replace with the parent. */
 export function back(fallback = '/') {
   const prev = trail[trail.length - 2];
-  if (prev !== undefined && prev === fallback) { history.back(); return; }
+  if (prev !== undefined && prev === fallback) { appBack = true; history.back(); return; }
   go(fallback, { replace: true });
 }
 document.addEventListener('click', (e) => {
@@ -53,14 +58,43 @@ export function rerender() {
 export function start(fn) {
   renderer = fn;
   trail = [here()];
-  addEventListener('hashchange', () => { track(here()); fn(false); });
+  const initial = here();
+  if (Number.isInteger(history.state?.ccIdx)) idx = history.state.ccIdx; // page reload keeps its place
+  else {
+    // Fresh load: make Home the first history entry, then put the opened screen above it.
+    try {
+      idx = 0;
+      history.replaceState({ ccIdx: 0 }, '', location.pathname + location.search + '#/home');
+      if (initial !== '/home') { history.pushState({ ccIdx: 1 }, '', location.pathname + location.search + '#' + initial); idx = 1; }
+    } catch { idx = 0; }
+  }
+  addEventListener('hashchange', () => {
+    if (jumping) return; // intermediate screen while collapsing to Home: do not render it
+    const wasReplace = replacing;
+    if (fromPop) fromPop = false; else if (!wasReplace) idx++;
+    track(here());
+    stamp();
+    fn(false);
+  });
   addEventListener('cc-sheet-history-pop', () => { sheetPops++; });
   addEventListener('popstate', (event) => {
     if (sheetPops > 0) { sheetPops--; return; }
-    if (!started || event.state?.ccSheet) return;
-    // The first phone Back from a nested screen is always Home. When already
-    // at Home, do nothing: the browser/PWA can leave on the next Back press.
-    if (here() !== '/home') go('/home', { replace: true });
+    if (!started || event.state?.ccSheet) return; // ui.js steps over stray sheet entries
+    const to = event.state?.ccIdx;
+    if (!Number.isInteger(to)) {
+      // Not one of our entries: fall back to sending the user Home.
+      if (here() !== '/home') go('/home', { replace: true });
+      return;
+    }
+    if (jumping) {
+      if (to === 0) { jumping = false; idx = 0; fromPop = true; setTimeout(() => { fromPop = false; }, 150); }
+      else history.back();
+      return;
+    }
+    const goingBack = to < idx;
+    if (appBack) { appBack = false; idx = to; fromPop = true; setTimeout(() => { fromPop = false; }, 150); return; }
+    if (goingBack && to > 0) { jumping = true; idx = to; history.back(); return; } // phone Back from a nested screen -> Home
+    idx = to; fromPop = true; setTimeout(() => { fromPop = false; }, 150);
   });
   started = true;
   fn(false);

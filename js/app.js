@@ -31,8 +31,8 @@ async function boot() {
   await initAuth();
   const paystackReference = new URLSearchParams(location.search).get('reference');
   if (paystackReference && location.search.includes('paystack_callback')) {
-    try { await verifyVipPayment(paystackReference); history.replaceState(null, '', location.pathname); location.hash = '/vip'; paymentNotice = { ok: true, text: 'Payment verified. Your VIP membership is active.' }; }
-    catch (error) { history.replaceState(null, '', location.pathname); location.hash = '/vip'; paymentNotice = { ok: false, text: error.message || 'We could not verify that payment yet. If you were charged, VIP will activate automatically once Paystack confirms it.' }; }
+    try { await verifyVipPayment(paystackReference); history.replaceState(null, '', location.pathname + '#/vip'); paymentNotice = { ok: true, text: 'Payment verified. Your VIP membership is active.' }; }
+    catch (error) { history.replaceState(null, '', location.pathname + '#/vip'); paymentNotice = { ok: false, text: error.message || 'We could not verify that payment yet. If you were charged, VIP will activate automatically once Paystack confirms it.' }; }
   }
   await loadState(); // loads the shared class records from Supabase
   initTheme();
