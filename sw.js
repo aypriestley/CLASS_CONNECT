@@ -1,5 +1,5 @@
 // CLASS CONNECT service worker: precaches the complete first-party app shell.
-const VERSION = 'cc-v23-logo-loader';
+const VERSION = 'cc-v24-push';
 const SHELL = [
   '/',
   '/index.html',
@@ -53,6 +53,26 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(caches.keys().then((keys) => Promise.all(
     keys.filter((key) => key !== VERSION).map((key) => caches.delete(key))
   )).then(() => self.clients.claim()));
+});
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data?.json() || {}; } catch { data = { body: event.data?.text() || 'You have a new CLASS CONNECT update.' }; }
+  event.waitUntil(self.registration.showNotification(data.title || 'CLASS CONNECT', {
+    body: data.body || 'You have a new update.',
+    icon: data.icon || '/icons/icon-192.png',
+    badge: data.badge || '/icons/icon-192.png',
+    tag: data.tag || 'class-connect-update',
+    data: { url: data.url || '/notifications' },
+  }));
+});
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || '/notifications', self.location.origin).href;
+  event.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const existing = list.find((client) => client.url.startsWith(self.location.origin));
+    if (existing) { existing.focus(); existing.navigate(target); return; }
+    return clients.openWindow(target);
+  }));
 });
 self.addEventListener('fetch', (event) => {
   const request = event.request;

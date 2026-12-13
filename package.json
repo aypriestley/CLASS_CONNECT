@@ -13,5 +13,8 @@
     "test:api": "node scripts/test-api.mjs",
     "check": "node scripts/check-syntax.mjs",
     "build": "npm run audit && npm run check"
+  },
+  "dependencies": {
+    "web-push": "^4.0.0"
   }
 }

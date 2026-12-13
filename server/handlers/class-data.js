@@ -1,4 +1,5 @@
 import { send, guard, readJson, verifyUser, readStoreJson, writeStoreJson, audit, getAccounts } from './_lib.js';
+import { notifyNewMessages } from './push.js';
 
 const opened = new Map();
 function removedByManager(actor, previous, next) {
@@ -204,6 +205,7 @@ export default async function handler(req, res) {
       throw e;
     }
     const saved = await readStoreJson(path);
+    await notifyNewMessages({ communityId, previousData, nextData: input.data, accounts }).catch((error) => console.warn('Push notification fan-out failed:', error.message));
     return send(res, 200, { ok: true, sha: saved.sha, updatedAt: next.updatedAt });
   } catch (e) { return send(res, 503, { error: e.message || 'Could not save class data to Supabase.' }); }
 }

@@ -5,7 +5,7 @@ import { go, rerender } from '../core/router.js';
 import { showRecoveryCode } from './public.js';
 import { header, empty, openForm, openSheet, confirmDialog, toast, registerActions, badge, avatar, usernameHTML, isVip, vipStyleOf, vipUserClass } from '../core/ui.js';
 import { themePicker } from '../core/theme.js';
-import { installButton, isInstalled } from '../core/pwa.js';
+import { installButton, isInstalled, enablePushNotifications, pushSupported, pushPermission } from '../core/pwa.js';
 import { registerForms, registerChanges } from '../core/events.js';
 import { saveState } from '../core/storage.js';
 import { S, me, NOTIF_CATS, isLeader, positionOf, communityOf, communityName, logout } from '../core/store.js';
@@ -60,6 +60,7 @@ export const account = {
     <div class="card"><div class="row"><span class="li-ic ${u.hasRecovery ? 'gr' : 'or'}">${ic(u.hasRecovery ? 'check' : 'key', 20)}</span><span class="li-t grow"><b>${u.hasRecovery ? 'Recovery is set up' : 'Add an email and recovery code'}</b><small>${u.hasRecovery ? 'You can reset your password with your email and recovery code. Making a new code replaces the old one.' : 'Without it, a forgotten password cannot be recovered. One email can only be used on one account.'}</small></span><button class="btn outline sm" data-a="acc-recovery">${u.hasRecovery ? 'New code' : 'Set up'}</button></div></div>
     <div class="sec-h"><h2>Notification preferences</h2></div>
     <div class="card">${PREFS.map(([k, t, s]) => `<label class="switch-row"><span><b>${t}</b><small>${s}</small></span><input type="checkbox" class="switch" data-a="pref" data-k="${k}" ${u.prefs[k] !== false ? 'checked' : ''}></label>`).join('')}</div>
+    <div class="card" style="margin-top:12px"><div class="row"><span class="li-ic or">${ic('bell', 20)}</span><span class="li-t grow"><b>Push notifications</b><small>${pushPermission() === 'granted' ? 'Enabled on this device for new messages and group updates.' : 'Get an alert even when CLASS CONNECT is closed.'}</small></span>${pushSupported() ? `<button class="btn ${pushPermission() === 'granted' ? 'outline' : 'orange'} sm" data-a="push-enable">${pushPermission() === 'granted' ? 'Refresh' : 'Enable'}</button>` : '<small class="muted">Not supported</small>'}</div></div>
     <div class="sec-h"><h2>Appearance</h2></div><div class="card">${themePicker()}<p class="muted" style="font-size:12.5px;margin-top:8px">System follows your phone's light or dark setting.</p></div>
     <div class="sec-h"><h2>Install app</h2></div><div class="card"><div class="row"><span class="li-ic or">${ic('phone', 20)}</span><span class="li-t grow"><b>${isInstalled() ? 'Installed' : 'Install on this device'}</b><small>${isInstalled() ? 'CLASS CONNECT is installed on this device.' : 'Tap Install App for your browser’s install prompt when available.'}</small></span>${installButton('btn orange sm')}</div></div>
     <div class="sec-h"><h2>Complaints &amp; suggestions</h2></div>
@@ -81,6 +82,7 @@ registerActions({
   'send-feedback': (el) => { const message = document.querySelector('#cc-feedback-message')?.value?.trim() || ''; if (!message) { toast('Write your complaint or suggestion first.', 'err'); return; } const subject = encodeURIComponent('CLASS CONNECT — Complaint / Improvement Suggestion'); const body = encodeURIComponent(message + '\n\nUsername: ' + (me()?.username || 'Not signed in')); location.href = `mailto:priestleyayeni@gmail.com?subject=${subject}&body=${body}`; },
   'vip-buy': async (el) => { try { const url = await startVipPayment(el.dataset.plan); if (url) location.href = url; } catch (e) { toast(e.message || 'Could not start Paystack checkout.', 'err'); } },
   pref: async (el) => { if (S.sandbox) { me().prefs[el.dataset.k] = el.checked; return; } const previous = me().prefs[el.dataset.k]; me().prefs[el.dataset.k] = el.checked; try { await updateRemotePrefs(me().prefs); toast(`${el.checked ? 'Enabled' : 'Muted'} ${el.dataset.k} notifications.`, 'ok'); } catch (e) { me().prefs[el.dataset.k] = previous; el.checked = previous; toast(e.message || 'Could not save preference.', 'err'); } },
+  'push-enable': async (el) => { el.disabled = true; try { await enablePushNotifications(); toast('Push notifications enabled on this device.', 'ok'); rerender(); } catch (e) { toast(e.message || 'Could not enable push notifications.', 'err'); } finally { if (el.isConnected) el.disabled = false; } },
   logout: async () => { if (await confirmDialog({ title: 'Log out?', message: 'You can log back in with your username and password.', confirmLabel: 'Log out' })) { try { await signOutAccount(); logout(); go('/', { replace: true }); } catch (e) { toast(e.message || 'Could not log out.', 'err'); } } },
   'acc-recovery': () => openForm({
     title: 'Account recovery', intro: 'Enter your email and your current password. You will get a one-time recovery code to keep safe.', submitLabel: 'Continue',

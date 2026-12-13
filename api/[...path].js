@@ -13,6 +13,7 @@ const handlers = {
   health: () => import('../server/handlers/health.js'),
   'paystack-webhook': () => import('../server/handlers/paystack-webhook.js'),
   'platform-admin': () => import('../server/handlers/platform-admin.js'),
+  push: () => import('../server/handlers/push.js'),
   'upload-file': () => import('../server/handlers/upload-file.js'),
   'upload-url': () => import('../server/handlers/upload-url.js'),
   'vip-payment': () => import('../server/handlers/vip-payment.js'),
