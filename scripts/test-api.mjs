@@ -39,6 +39,7 @@ assert.match(pwaSource,/navigator\.serviceWorker\.register\('\/sw\.js'\)/,'PWA r
 assert.doesNotMatch(pwaSource,/addEventListener\('load'/,'PWA setup does not wait for a load event that may have already fired');
 assert.match(readFileSync('sw.js','utf8'),/cc-v23-logo-loader/,'PWA cache version changes when install assets change');
 const authSource=readFileSync('js/core/auth.js','utf8');
+assert.match(authSource,/const d=await api\('me'\);if\(d\.directory\)populateDirectory\(d\.directory\);if\(!d\.user\)/,'Signed-out devices retain the public community directory returned by auth bootstrap');
 const signOutSource=authSource.slice(authSource.indexOf('export async function signOutAccount()'));
 assert.ok(signOutSource.indexOf('await saveState()')>=0&&signOutSource.indexOf('await saveState()')<signOutSource.indexOf("api('logout')"),'Logout flushes class data before clearing the session');
 const routeEntry=(await import('../api/[...path].js')).default;
