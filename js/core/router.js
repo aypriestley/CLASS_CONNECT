@@ -82,8 +82,12 @@ export function start(fn) {
     if (!started || event.state?.ccSheet) return; // ui.js steps over stray sheet entries
     const to = event.state?.ccIdx;
     if (!Number.isInteger(to)) {
-      // Not one of our entries: fall back to sending the user Home.
-      if (here() !== '/home') go('/home', { replace: true });
+      // Hash links created by some mobile Chrome history paths can arrive
+      // without our ccIdx marker. Preserve the requested route; forcing Home
+      // here made Login and Sign Up appear unclickable on those devices.
+      idx = Math.max(0, idx - 1);
+      fromPop = true;
+      setTimeout(() => { fromPop = false; }, 150);
       return;
     }
     if (jumping) {

@@ -172,7 +172,9 @@ assert.match(chatSource,/getMessages:\s*\(\)\s*=>\s*live\(\)\.messages/,'Group c
 assert.doesNotMatch(chatSource,/getMessages:\s*\(\)\s*=>\s*g\.messages/,'Group chat never holds a stale group object');
 assert.match(chatUiSource,/still inside the tap/,'Sending clears the box immediately and keeps the keyboard open');
 assert.match(readFileSync('js/core/router.js','utf8'),/export function back\(/,'Back arrows use the in-app navigation trail');
-assert.match(readFileSync('js/core/router.js','utf8'),/here\(\) !== '\/home'/,'Phone Back normalizes nested screens to Home');
+const routerSource=readFileSync('js/core/router.js','utf8');
+assert.match(routerSource,/goingBack && to > 0/,'Phone Back normalizes nested screens to Home');
+assert.match(routerSource,/without our ccIdx marker/,'Unstamped mobile history preserves Login and Sign Up routes');
 assert.match(readFileSync('js/core/ui.js','utf8'),/popstate/,'The phone Back button closes open sheets');
 assert.match(readFileSync('js/core/ui.js','utf8'),/cc-sheet-history-pop/,'Sheet history consumption is announced to the router');
 assert.match(readFileSync('js/core/router.js','utf8'),/sheetPops/,'Router ignores popstates already consumed by sheets');
