@@ -116,7 +116,7 @@ function repliesSheet(id) {
     const tg = e.target.closest('[data-tagu]');
     if (tg) { const ta = s.el.querySelector('textarea'); ta.value = `@${tg.dataset.tagu} ` + ta.value.replace(new RegExp('^@' + tg.dataset.tagu + ' '), ''); ta.focus(); return; }
     const rm = e.target.closest('[data-rm]');
-    if (rm && (await confirmDialog({ title: 'Remove reply?', message: 'It will be deleted for everyone.', confirmLabel: 'Remove', danger: true }))) { const reply = current().replies.find((r) => r.id === rm.dataset.rm); if (reply) { reply.deleted = true; void saveState(); paint(true); toast('Reply removed.', 'ok'); } }
+    if (rm && (await confirmDialog({ title: 'Remove reply?', message: 'It will be deleted for everyone.', confirmLabel: 'Remove', danger: true }))) { const reply = current().replies.find((r) => r.id === rm.dataset.rm); if (reply) { reply.deleted = true; void saveState(); paint(true); refreshAssignmentReplyCount(id); toast('Reply removed.', 'ok'); } }
   }, true);
   s.el.addEventListener('submit', async (e) => {
     e.preventDefault();
