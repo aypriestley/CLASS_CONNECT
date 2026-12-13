@@ -4,7 +4,8 @@ import { shell } from './core/shell.js';
 import { ic } from './core/icons.js';
 import { header, empty, registerActions, toast, closeAllSheets } from './core/ui.js';
 import './core/events.js';
-import { S, me, isLeader, isPending, can, communityOf } from './core/store.js';
+import { S, me, isLeader, isPending, can, communityOf, subscribe, unreadCount } from './core/store.js';
+import { dmUnreadForLeader } from './core/dmstate.js';
 import { clearBlobCache, loadState, startAutosave } from './core/storage.js';
 import { initTheme } from './core/theme.js';
 import { initPwa } from './core/pwa.js';
@@ -99,6 +100,21 @@ function render() {
   view.mount?.(root, m.params);
   if (!arguments[0]) document.getElementById('main')?.scrollTo(0, 0);
 }
+
+function updateBadge(anchor, count) {
+  let badge = anchor.querySelector('.dot');
+  if (!count) { badge?.remove(); return; }
+  if (!badge) { badge = document.createElement('span'); badge.className = 'dot'; anchor.appendChild(badge); }
+  badge.textContent = String(count);
+}
+subscribe(() => {
+  document.querySelectorAll('.side-link[href="#/notifications"], .bottom a[href="#/notifications"]').forEach((el) => updateBadge(el, unreadCount()));
+  if (isLeader()) document.querySelectorAll('.side-link[href="#/leader/inbox"], .bottom a[href="#/leader/inbox"]').forEach((el) => updateBadge(el, dmUnreadForLeader()));
+  if (here() === '/home' || here() === '/notifications' || here() === '/leader/inbox') {
+    const active = document.activeElement;
+    if (!active || !active.matches('input,textarea,select')) rerender();
+  }
+});
 
 registerActions({ 'exit-example': () => { exitExample(); go('/', { replace: true }); },
   'dismiss-manager-banner': () => { try { sessionStorage.setItem(`cc_hide_manager_banner:${me()?.id || ''}`, '1'); } catch {} rerender(); },

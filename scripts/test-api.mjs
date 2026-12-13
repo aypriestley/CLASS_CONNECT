@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { guard } from '../server/handlers/_lib.js';
 import authHandler from '../server/handlers/auth.js';
 import classDataHandler from '../server/handlers/class-data.js';
-import { visibleClassData, enforceDmWriteAccess, preservePrivateData, enforceMessagePrivileges } from '../server/handlers/class-data.js';
+import { visibleClassData, enforceDmWriteAccess, preservePrivateData, enforceMessagePrivileges, enforceLeaderOnlyAreas, enforceDiscussionWriteAccess, mergeSharedData } from '../server/handlers/class-data.js';
 import { appendMessageAndPersist } from '../js/core/chat-persistence.js';
 const api=readFileSync('api/[...path].js','utf8');
 assert.match(api,/bodyParser:\s*false/,'Raw request body remains available for Paystack webhook signature verification');
@@ -29,6 +29,16 @@ await assert.rejects(appendMessageAndPersist(rejectedMessages,{id:'rejected-mess
 assert.deepEqual(rejectedMessages,[],'A failed save removes the optimistic message so the composer can retry');
 const chatSource=readFileSync('js/views/chat.js','utf8');
 const chatUiSource=readFileSync('js/core/chatui.js','utf8');
+const announcementSource=readFileSync('js/views/announcements.js','utf8');
+const assignmentSource=readFileSync('js/views/assignments.js','utf8');
+const storageSource=readFileSync('js/core/storage.js','utf8');
+assert.match(announcementSource,/ann-replies/,'Announcement detail exposes a reply action');
+assert.match(announcementSource,/await saveState\(\)/,'Announcement replies wait for server persistence before success');
+assert.match(assignmentSource,/await saveState\(\)/,'Assignment replies wait for server persistence before success');
+assert.match(announcementSource,/subscribe\(/,'An open announcement reply panel refreshes on remote updates');
+assert.match(assignmentSource,/subscribe\(/,'An open assignment reply panel refreshes on remote updates');
+assert.match(storageSource,/pullFlightKey/,'A forced login reload waits for an in-flight background sync');
+assert.match(readFileSync('js/app.js','utf8'),/subscribe\([\s\S]*?updateBadge/,'Live server state refreshes notification and inbox badges');
 assert.doesNotMatch(chatUiSource,/Recorder|toggleVoice|data-c="mic"|aria-label="Play voice note"/,'Chat UI no longer exposes audio recording or playback');
 assert.doesNotMatch(chatSource,/allowVoice:\s*true/,'No chat screen enables voice sending');
 for(const expression of [/appendMessageAndPersist\(d\.chat/,/appendMessageAndPersist\(g\.messages/,/appendMessageAndPersist\(d\.leaderChat/])assert.match(chatSource,expression,'Every shared chat type persists messages before reporting success');
@@ -37,7 +47,7 @@ const pwaSource=readFileSync('js/core/pwa.js','utf8');
 assert.match(pwaSource,/beforeinstallprompt/,'PWA captures native install prompts');
 assert.match(pwaSource,/navigator\.serviceWorker\.register\('\/sw\.js'\)/,'PWA registers its service worker');
 assert.doesNotMatch(pwaSource,/addEventListener\('load'/,'PWA setup does not wait for a load event that may have already fired');
-assert.match(readFileSync('sw.js','utf8'),/cc-v19-login-history-fix/,'PWA cache version changes when application behavior changes');
+assert.match(readFileSync('sw.js','utf8'),/cc-v20-discussion-notification-fix/,'PWA cache version changes when application behavior changes');
 const authSource=readFileSync('js/core/auth.js','utf8');
 const signOutSource=authSource.slice(authSource.indexOf('export async function signOutAccount()'));
 assert.ok(signOutSource.indexOf('await saveState()')>=0&&signOutSource.indexOf('await saveState()')<signOutSource.indexOf("api('logout')"),'Logout flushes class data before clearing the session');
@@ -67,6 +77,16 @@ enforceDmWriteAccess(student,'community-1',original,{dms:{[studentId]:[oldMessag
 assert.throws(()=>enforceDmWriteAccess(student,'community-1',original,{dms:{'not-a-user-id':[{id:'m6',senderId:studentId,ts:6,type:'text',text:'Invalid'}]}},[student,leader]),/Invalid private-message conversation/);
 assert.throws(()=>enforceDmWriteAccess(student,'community-1',original,{dms:{[otherId]:[{id:'m4',senderId:studentId,ts:4,type:'text',text:'Forged'}]}},[student,leader]),/cannot read or change/i);
 assert.deepEqual(preservePrivateData(student,original,{dms:{[studentId]:[oldMessage,ownMessage]}}).dms[otherId],original.dms[otherId],'Student saves preserve every other private thread');
+const assignmentBefore={assignments:[{id:'as-1',title:'Shared assignment',by:leaderId,replies:[{id:'reply-a',authorId:studentId,text:'First',ts:1}]}],announcements:[{id:'an-1',title:'Notice',by:leaderId,replies:[{id:'reply-b',authorId:studentId,text:'One',ts:1}]}]};
+const staleAssignment={assignments:[{id:'as-1',title:'Shared assignment',by:leaderId,replies:[{id:'reply-c',authorId:otherId,text:'Second',ts:2}]}],announcements:[{id:'an-1',title:'Notice',by:leaderId,replies:[{id:'reply-d',authorId:otherId,text:'Two',ts:2}]}]};
+const mergedDiscussion=mergeSharedData(assignmentBefore,staleAssignment);
+assert.deepEqual(mergedDiscussion.assignments[0].replies.map(r=>r.id).sort(),['reply-a','reply-c'],'A stale assignment reply save preserves concurrent replies');
+assert.deepEqual(mergedDiscussion.announcements[0].replies.map(r=>r.id).sort(),['reply-b','reply-d'],'A stale announcement reply save preserves concurrent replies');
+assert.throws(()=>enforceLeaderOnlyAreas(student,assignmentBefore,{...assignmentBefore,assignments:[{...assignmentBefore.assignments[0],title:'Forged'}]}),/Only approved leaders/,'Students cannot edit leader-owned assignment content');
+assert.doesNotThrow(()=>enforceLeaderOnlyAreas(student,assignmentBefore,{...assignmentBefore,assignments:[{...assignmentBefore.assignments[0],replies:[...assignmentBefore.assignments[0].replies,{id:'reply-student',authorId:studentId,text:'Reply',ts:3}]}]}),'Students can add discussion replies to assignments');
+assert.throws(()=>enforceDiscussionWriteAccess(student,assignmentBefore,{...assignmentBefore,assignments:[{...assignmentBefore.assignments[0],replies:[...assignmentBefore.assignments[0].replies,{id:'forged-reply',authorId:otherId,text:'Forged',ts:4}]}]}),/signed-in account/,'Users cannot post replies as another community member');
+const otherAuthoredReply={...assignmentBefore.assignments[0].replies[0],authorId:otherId};
+assert.throws(()=>enforceDiscussionWriteAccess(student,{...assignmentBefore,assignments:[{...assignmentBefore.assignments[0],replies:[otherAuthoredReply]}]},{...assignmentBefore,assignments:[{...assignmentBefore.assignments[0],replies:[{...otherAuthoredReply,text:'Tampered'}]}]}),/another person’s discussion reply/,'Users cannot change someone else’s reply');
 const leaderMessage={id:'m5',senderId:leaderId,ts:5,type:'text',text:'Reply'};
 enforceDmWriteAccess(leader,'community-1',original,{dms:{[studentId]:[oldMessage,leaderMessage]}},[student,leader]);
 const ghostAttempt={id:'ghost-test',senderId:studentId,ts:6,type:'text',text:'Anonymous',ghost:true};
@@ -82,8 +102,10 @@ const liveCommunityId='abcdef0123456789abcdef0123456789';
 const mockAccounts=[
   {id:studentId,username:'student',role:'student',status:'active',is_admin:false,community_id:liveCommunityId,account_data:{}},
   {id:leaderId,username:'leader',role:'leader',status:'active',is_admin:false,community_id:liveCommunityId,account_data:{founding:true,perms:{inbox:true}}},
+  {id:otherId,username:'otherstudent',role:'student',status:'active',is_admin:false,community_id:liveCommunityId,account_data:{prefs:{announcements:false,assignments:false}}},
 ];
 let storedCommunity={community_id:liveCommunityId,data:{chat:[],leaderChat:[],dms:{}},updated_by:null,updated_at:new Date(Date.now()-5000).toISOString()};
+let notificationRows=[];
 let classDataReadBarrier=null;
 process.env.SUPABASE_URL='https://supabase.test';
 process.env.SUPABASE_SERVICE_ROLE_KEY='test-service-role-key-0123456789';
@@ -113,7 +135,13 @@ globalThis.fetch=async(input,options={})=>{
     }
   }
   if(table==='cc_communities')return mockResponse([]);
-  if(table==='cc_notifications')return mockResponse([]);
+  if(table==='cc_notifications'){
+    const userFilter=url.searchParams.get('user_id')?.replace(/^eq\./,'');
+    const communityFilter=url.searchParams.get('community_id')?.replace(/^eq\./,'');
+    if(method==='GET')return mockResponse(notificationRows.filter(n=>(!userFilter||n.user_id===userFilter)&&(!communityFilter||n.community_id===communityFilter)));
+    if(method==='DELETE'){notificationRows=notificationRows.filter(n=>!((!userFilter||n.user_id===userFilter)&&(!communityFilter||n.community_id===communityFilter)));return mockResponse([]);}
+    if(method==='POST'){notificationRows.push(...JSON.parse(options.body).map(n=>({...n,created_at:new Date().toISOString()})));return mockResponse([]);}
+  }
   return mockResponse({error:'Unexpected mocked Supabase request'},500);
 };
 const sessionFor=(id)=>{const payload=Buffer.from(JSON.stringify({id,exp:Date.now()+60000})).toString('base64url');return `${payload}.${createHmac('sha256',process.env.AUTH_SECRET).update(payload).digest('base64url')}`;};
@@ -160,6 +188,25 @@ try{
   assert.equal(studentRead.body.data.dms[studentId].length,3,'The student receives the saved leader reply and concurrent inbox message on read-back');
   assert.ok(studentRead.body.data.dms[studentId].some(m=>m.id===leaderReply.id),'The leader inbox reply reaches the student on read-back');
   assert.deepEqual(Object.keys(studentRead.body.data.dms),[studentId],'The API still hides every other student DM thread');
+  assert.ok(studentRead.body.notifications.some(n=>n.type==='dm'),'A private-message notification is persisted to the other user, not just the sender');
+  const beforeDiscussion=storedCommunity.data;
+  const notice={id:'announcement-notification-test',title:'Test notice',body:'Test',by:leaderId,ts:20,pinned:false,attachments:[],replies:[]};
+  const assignment={id:'assignment-notification-test',title:'Test assignment',by:leaderId,ts:21,due:Date.now()+86400000,attachments:[],replies:[]};
+  const contentWrite=await invokeClassData(leaderId,'POST',{communityId:liveCommunityId,community:{id:liveCommunityId,school:'Test',dept:'CS',level:100,status:'published'},data:{...beforeDiscussion,announcements:[notice],assignments:[assignment]},notifications:[],sha:storedCommunity.updated_at});
+  assert.equal(contentWrite.status,200,'A leader can publish discussion-enabled announcements and assignments');
+  const contentRead=await invokeClassData(studentId,'GET',undefined,{communityId:liveCommunityId});
+  assert.ok(contentRead.body.notifications.some(n=>n.type==='announcement'),'A new announcement generates a persistent notification for community members');
+  assert.ok(contentRead.body.notifications.some(n=>n.type==='assignment'),'A new assignment generates a persistent notification for community members');
+  const updatedAnnouncements=contentRead.body.data.announcements.map(item=>({...item,replies:item.id===notice.id?[{id:'announcement-reply-test',authorId:studentId,text:'A reply',ts:30}]:item.replies}));
+  const updatedAssignments=contentRead.body.data.assignments.map(item=>({...item,replies:item.id===assignment.id?[{id:'assignment-reply-test',authorId:studentId,text:'Another reply',ts:31}]:item.replies}));
+  const replyWrite=await invokeClassData(studentId,'POST',{communityId:liveCommunityId,community:{id:liveCommunityId,school:'Test',dept:'CS',level:100,status:'published'},data:{...contentRead.body.data,announcements:updatedAnnouncements,assignments:updatedAssignments},notifications:contentRead.body.notifications,sha:contentRead.body.sha});
+  assert.equal(replyWrite.status,200,'Students can reply to announcements and assignments without changing leader content');
+  const leaderRead=await invokeClassData(leaderId,'GET',undefined,{communityId:liveCommunityId});
+  assert.ok(leaderRead.body.data.announcements[0].replies.some(r=>r.id==='announcement-reply-test'),'The announcement author can see a student reply');
+  assert.ok(leaderRead.body.data.assignments[0].replies.some(r=>r.id==='assignment-reply-test'),'The assignment author can see a student reply');
+  assert.ok(leaderRead.body.notifications.filter(n=>n.title.startsWith('New reply')).length>=2,'Replies generate notifications for content authors');
+  const otherRead=await invokeClassData(otherId,'GET',undefined,{communityId:liveCommunityId});
+  assert.equal(otherRead.body.notifications.filter(n=>n.type==='announcement'||n.type==='assignment').length,0,'Notification preferences are respected on server-generated events');
 }finally{
   globalThis.fetch=savedEnv.fetch;
   if(savedEnv.url===undefined)delete process.env.SUPABASE_URL;else process.env.SUPABASE_URL=savedEnv.url;

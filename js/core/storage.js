@@ -6,7 +6,7 @@ import { remoteOn, loadConfig } from './config.js';
 
 const CACHE_PREFIX = 'cc.user-cache.v2:';
 let saveTimer = null, syncTimer = null, presenceTimer = null, warned = false, last = '', listenersAttached = false;
-let remoteSha = null, lastServerSnapshot = '', saveFlight = null, syncing = false, loadedUserKey = '';
+let remoteSha = null, lastServerSnapshot = '', saveFlight = null, pullFlight = null, pullFlightKey = '', loadedUserKey = '';
 const replacer = (k, v) => (k === 'url' || k === 'blob' ? undefined : v);
 const currentUser = () => S.session && !S.sandbox ? S.users.find((u) => u.id === S.session) : null;
 const cacheKey = (user) => user ? `${CACHE_PREFIX}${user.id}:${user.communityId || 'none'}` : null;
@@ -31,6 +31,7 @@ function normalizeData(raw) {
   for (const key of ['announcements', 'assignments', 'questions', 'answers']) {
     d[key] = d[key].map((item) => ({ ...item, attachments: Array.isArray(item?.attachments) ? item.attachments : [] }));
   }
+  d.announcements = d.announcements.map((item) => ({ ...item, replies: Array.isArray(item?.replies) ? item.replies : [] }));
   d.assignments = d.assignments.map((item) => ({ ...item, replies: Array.isArray(item?.replies) ? item.replies : [] }));
   d.groups = d.groups.map((group) => ({ ...group, members: group?.members === 'all' ? 'all' : (Array.isArray(group?.members) ? group.members : []), messages: Array.isArray(group?.messages) ? group.messages : [] }));
   for (const [id, messages] of Object.entries(d.dms)) d.dms[id] = Array.isArray(messages) ? messages : [];
@@ -38,9 +39,17 @@ function normalizeData(raw) {
 }
 
 async function pullRemote(user, { force = false } = {}) {
-  if (!remoteOn() || !user?.communityId || syncing) return false;
-  syncing = true;
-  try {
+  if (!remoteOn() || !user?.communityId) return false;
+  const userKey = `${user.id}:${user.communityId}`;
+  if (pullFlight) {
+    if (pullFlightKey === userKey) {
+      const loaded = await pullFlight.catch(() => false);
+      if (loaded || !force) return loaded;
+    } else {
+      await pullFlight.catch(() => false);
+    }
+  }
+  const flight = (async () => {
     const response = await fetch(remotePath(user.communityId), { credentials: 'include', cache: 'no-store' });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || 'Could not load shared class data.');
@@ -48,6 +57,7 @@ async function pullRemote(user, { force = false } = {}) {
     const data = normalizeData(result.data);
     const notifications = Array.isArray(result.notifications) ? result.notifications : [];
     const serverSnapshot = JSON.stringify({ communityId: user.communityId, community, data, notifications }, replacer);
+    const stateChanged = serverSnapshot !== lastServerSnapshot;
     const localSnapshot = snapshotFor(user);
     const localHasUnsavedChanges = !!lastServerSnapshot && localSnapshot !== lastServerSnapshot;
     if (force || !localHasUnsavedChanges) {
@@ -61,11 +71,17 @@ async function pullRemote(user, { force = false } = {}) {
       remoteSha = result.sha || null;
       lastServerSnapshot = snapshotFor(user);
       try { localStorage.setItem(cacheKey(user), lastServerSnapshot); } catch {}
-      emit();
+      if (stateChanged) emit();
       return true;
     }
     return false;
-  } finally { syncing = false; }
+  })();
+  pullFlight = flight;
+  pullFlightKey = userKey;
+  try { return await flight; }
+  finally {
+    if (pullFlight === flight) { pullFlight = null; pullFlightKey = ''; }
+  }
 }
 
 export async function loadState() {
