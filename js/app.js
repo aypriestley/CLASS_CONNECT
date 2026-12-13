@@ -110,7 +110,6 @@ function render() {
 }
 
 registerActions({ 'exit-example': () => { exitExample(); go('/', { replace: true }); },
-  'dismiss-manager-banner': () => { try { sessionStorage.setItem(`cc_hide_manager_banner:${me()?.id || ''}`, '1'); } catch {} rerender(); },
   locked: () => toast("You don't have permission for that. Ask the Founding Leader.", 'err') });
 boot().then(() => { start((rerender) => render.call(null, rerender)); if (paymentNotice) toast(paymentNotice.text, paymentNotice.ok ? 'ok' : 'err'); }).catch((error) => {
   const node = document.getElementById('app');

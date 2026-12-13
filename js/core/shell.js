@@ -7,7 +7,6 @@ import { me, isLeader, isAdmin, can, unreadCount, S, communityOf, positionOf } f
 import { dmUnreadForLeader, unreadChatCount } from './dmstate.js';
 
 const pendingCount = () => S.users.filter((u) => u.communityId === me()?.communityId && u.role === 'leader' && u.status === 'pending').length;
-const managerNoticeHidden = (u) => { try { return sessionStorage.getItem(`cc_hide_manager_banner:${u?.id || ''}`) === '1'; } catch { return false; } };
 
 /** Reminds paying VIP members before their membership ends, and once after it has ended. */
 function vipReminder(u) {
@@ -116,7 +115,7 @@ export function shell(view, inner, path) {
   return `<div class="shell ${u && (u.isAdmin || u.vipLifetime || Number(u.vipUntil || 0) > Date.now() ) ? `vip-experience vip-${u.vipStyle || 'aurora'}` : ''}">
     <aside class="side">${logoFull(34, true)}${side}
       <button type="button" class="side-user ${vipUserClass(u)}" data-a="profile-menu" aria-label="Profile and settings">${avatar(u.username, 38)}<div class="grow"><b>${usernameHTML(u)}</b><span>${isLeader(u) ? esc(positionOf(u)) : 'Student'}${c ? ' · ' + c.level + 'L' : ''}</span></div></button></aside>
-    <main class="main" id="main">${S.sandbox ? `<div class="mode-banner" role="status">${ic('info', 18)}<span>Example mode: sample data, nothing is saved.</span><button class="btn sm" data-a="exit-example">Exit example</button></div>` : ''}${vipReminder(u)}${u?.isAdmin && c && !managerNoticeHidden(u) ? `<div class="mode-banner manager-banner" role="status">${ic('shield', 18)}<span>Managing <b>${esc(c.school)} · ${esc(c.dept)} ${c.level}L</b> as platform manager.</span><button class="btn sm" data-a="admin-switch">Switch community</button><button type="button" class="icon-btn sm" data-a="dismiss-manager-banner" aria-label="Dismiss management notice" title="Dismiss">${ic('close', 16)}</button></div>` : ''}<div class="screen ${view.flush ? 'flush' : ''}">${inner}</div></main>
+    <main class="main" id="main">${S.sandbox ? `<div class="mode-banner" role="status">${ic('info', 18)}<span>Example mode: sample data, nothing is saved.</span><button class="btn sm" data-a="exit-example">Exit example</button></div>` : ''}${vipReminder(u)}<div class="screen ${view.flush ? 'flush' : ''}">${inner}</div></main>
     ${showBottom ? `<nav class="bottom" aria-label="Primary">${tabs
       .map((t) => `<a class="${on(t, path) ? 'on' : ''}" href="#${t.href}"><span class="ni">${ic(t.icon, 22)}</span><span>${t.label}</span>${t.badge ? `<span class="dot">${t.badge}</span>` : ''}</a>`)
       .join('')}</nav>` : ''}

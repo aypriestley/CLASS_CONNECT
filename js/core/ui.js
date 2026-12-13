@@ -97,7 +97,7 @@ const announceSheetPop = () => { try { dispatchEvent(new CustomEvent('cc-sheet-h
 export function openSheet(inner, { onClose, wide = false } = {}) {
   const ov = document.createElement('div');
   ov.className = 'overlay';
-  ov.innerHTML = `<div class="sheet ${wide ? 'wide' : ''}" role="dialog" aria-modal="true">${inner}</div>`;
+  ov.innerHTML = `<div class="sheet ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" tabindex="-1">${inner}</div>`;
   document.body.appendChild(ov);
   document.body.classList.add('no-scroll');
   const entry = pushSheetEntry();
@@ -117,7 +117,8 @@ export function openSheet(inner, { onClose, wide = false } = {}) {
   ov.addEventListener('mousedown', (e) => { if (e.target === ov) api.close(); });
   stack.push(api);
   requestAnimationFrame(() => ov.classList.add('in'));
-  const f = ov.querySelector('input:not([type=hidden]),textarea,select,button.primary');
+  const isSmallScreen = Boolean(window.matchMedia?.('(max-width: 859px)')?.matches);
+  const f = isSmallScreen ? (ov.querySelector('[data-sheet-close]') || ov.querySelector('button') || ov.firstElementChild) : ov.querySelector('input:not([type=hidden]),textarea,select,button.primary');
   f?.focus({ preventScroll: true });
   return api;
 }
