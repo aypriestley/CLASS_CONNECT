@@ -43,6 +43,26 @@ export async function notifyNewMessages({ communityId, previousData = {}, nextDa
   return { sent };
 }
 
+export function mergeMessageNotifications({ communityId, previousData = {}, nextData = {}, notifications = {}, accounts = [] }) {
+  const previousIds = new Set(messagesFrom(previousData).map(({ message }) => message.id));
+  const events = messagesFrom(nextData).filter(({ message }) => message?.id && !message.deleted && !previousIds.has(message.id));
+  const merged = Object.fromEntries(Object.entries(notifications || {}).map(([id, list]) => [id, Array.isArray(list) ? list.slice(0, 500) : []]));
+  const accountById = new Map(accounts.map((account) => [account.id, account]));
+  for (const event of events.slice(-20)) {
+    const sender = accountById.get(event.message.senderId);
+    const body = String(event.message.text || 'Sent an attachment').replace(/\s+/g, ' ').trim().slice(0, 140);
+    for (const recipient of recipientsFor(event, accounts, communityId)) {
+      const route = event.kind === 'dm' && recipient.role === 'student' ? '/contact-rep' : event.route;
+      const list = (merged[recipient.id] ||= []);
+      const id = `message:${event.message.id}`;
+      if (list.some((item) => item?.id === id)) continue;
+      list.unshift({ id, read: false, ts: Number(event.message.ts || Date.now()), type: 'dm', title: event.kind === 'dm' ? `New message from ${sender?.username || 'your class representative'}` : event.kind === 'group' ? `New message in ${event.name || 'your group'}` : 'New message in CLASS CONNECT', body, route });
+      merged[recipient.id] = list.slice(0, 500);
+    }
+  }
+  return merged;
+}
+
 function messagesFrom(data) {
   const out = [];
   const add = (items, kind, extra = {}) => { for (const message of Array.isArray(items) ? items : []) out.push({ message, kind, ...extra }); };

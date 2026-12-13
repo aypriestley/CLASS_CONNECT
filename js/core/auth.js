@@ -20,10 +20,12 @@ export async function getInviteCode(communityId){const d=await api('invite-code'
 export async function publishCommunity(communityId, setupStep = 6){return api('publish-community',{communityId,setupStep});}
 export async function resetPassword(email,recoveryCode,newPassword){const d=await api('forgot-reset',{email,recoveryCode,newPassword});resetSyncState();const user=applyUser(d.user,d.directory);await loadState();return {user,recoveryCode:d.recoveryCode};}
 export async function setRecovery(email,password){const d=await api('set-recovery',{email,password});applyUser(d.user);return d.recoveryCode;}
-export async function signInAccount(username,password){const d=await api('login',{username,password});resetSyncState();const user=applyUser(d.user,d.directory);await loadState();return user;}
+export async function signInAccount(username,password){const d=await api('login',{username,password});resetSyncState();const user=applyUser(d.user,d.directory);loadState().catch(e=>{lastAuthError=e.message||'Could not load class data.';});return user;}
 export async function signOutAccount(){
- if(!(await saveState()))throw new Error('Your changes are not saved yet. Check your connection and try logging out again.');
- try{await api('logout');}finally{clearAuthenticatedState();}
+ const pendingSave=saveState().catch(()=>false);
+ api('logout').catch(()=>{});
+ clearAuthenticatedState();
+ await pendingSave;
 }
 export async function deleteAccount(){await api('delete');clearAuthenticatedState();}
 export async function updateRemoteUsername(username){const d=await api('update',{username});applyUser(d.user);}

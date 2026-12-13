@@ -1,5 +1,5 @@
 import { send, guard, readJson, verifyUser, readStoreJson, writeStoreJson, audit, getAccounts } from './_lib.js';
-import { notifyNewMessages } from './push.js';
+import { mergeMessageNotifications, notifyNewMessages } from './push.js';
 
 const opened = new Map();
 function removedByManager(actor, previous, next) {
@@ -195,9 +195,10 @@ export default async function handler(req, res) {
     if (removed.length) await audit(user, 'delete-message', { communityId, count: removed.length, messages: removed.slice(0, 20) });
     const notifications = current.data?.notifications && typeof current.data.notifications === 'object' ? current.data.notifications : {};
     notifications[user.id] = input.notifications.slice(0, 500);
+    const mergedNotifications = mergeMessageNotifications({ communityId, previousData: current.data?.data || {}, nextData: input.data, notifications, accounts });
     const mayEditCommunity = user.isAdmin || (user.role === 'leader' && user.status === 'active');
     const community = mayEditCommunity && input.community && typeof input.community === 'object' && input.community.id === communityId ? input.community : (current.data?.community || null);
-    const next = { version: 1, communityId, community, data: input.data, notifications, updatedAt: Date.now(), updatedBy: user.id };
+    const next = { version: 1, communityId, community, data: input.data, notifications: mergedNotifications, updatedAt: Date.now(), updatedBy: user.id };
     try {
       await writeStoreJson(path, next, current.sha, 'CLASS CONNECT shared class data update');
     } catch (e) {

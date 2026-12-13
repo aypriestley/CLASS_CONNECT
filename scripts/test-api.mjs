@@ -5,6 +5,7 @@ import { guard } from '../server/handlers/_lib.js';
 import authHandler from '../server/handlers/auth.js';
 import classDataHandler from '../server/handlers/class-data.js';
 import { visibleClassData, enforceDmWriteAccess, preservePrivateData, enforceMessagePrivileges } from '../server/handlers/class-data.js';
+import { mergeMessageNotifications } from '../server/handlers/push.js';
 import { appendMessageAndPersist } from '../js/core/chat-persistence.js';
 const api=readFileSync('api/[...path].js','utf8');
 assert.match(api,/bodyParser:\s*false/,'Raw request body remains available for Paystack webhook signature verification');
@@ -44,7 +45,7 @@ assert.match(pwaSource,/enablePushNotifications/,'Account can opt in to push not
 const authSource=readFileSync('js/core/auth.js','utf8');
 assert.match(authSource,/const d=await api\('me'\);if\(d\.directory\)populateDirectory\(d\.directory\);if\(!d\.user\)/,'Signed-out devices retain the public community directory returned by auth bootstrap');
 const signOutSource=authSource.slice(authSource.indexOf('export async function signOutAccount()'));
-assert.ok(signOutSource.indexOf('await saveState()')>=0&&signOutSource.indexOf('await saveState()')<signOutSource.indexOf("api('logout')"),'Logout flushes class data before clearing the session');
+assert.ok(signOutSource.indexOf('clearAuthenticatedState()')<signOutSource.indexOf('await pendingSave'),'Logout clears the local session before waiting on network work');
 const routeEntry=(await import('../api/[...path].js')).default;
 const response={headers:{},setHeader(k,v){this.headers[k]=v},end(v){this.body=v}};
 await routeEntry({method:'GET',query:{path:'config'},headers:{}},response);
@@ -55,6 +56,10 @@ assert.equal(VIP_PLANS.monthly.amount,100000);assert.equal(VIP_PLANS.yearly.amou
 const studentId='11111111-1111-4111-8111-111111111111', leaderId='22222222-2222-4222-8222-222222222222', otherId='33333333-3333-4333-8333-333333333333';
 const student={id:studentId,role:'student',status:'active',communityId:'community-1'};
 const leader={id:leaderId,role:'leader',status:'active',communityId:'community-1',perms:{inbox:true}};
+const studentAlert=mergeMessageNotifications({communityId:'community-1',nextData:{dms:{[studentId]:[{id:'new-dm',senderId:leaderId,ts:4,type:'text',text:'Welcome'}]}},accounts:[student,leader],notifications:{}});
+assert.equal(studentAlert[studentId][0].route,'/contact-rep','Student DM notifications open the student representative chat');
+const leaderAlert=mergeMessageNotifications({communityId:'community-1',nextData:{dms:{[studentId]:[{id:'new-dm-2',senderId:studentId,ts:5,type:'text',text:'Question'}]}},accounts:[student,leader],notifications:{}});
+assert.equal(leaderAlert[leaderId][0].route,`/leader/inbox/${studentId}`,'Leader DM notifications open the correct inbox thread');
 const oldMessage={id:'m1',senderId:studentId,ts:1,type:'text',text:'Hello'};
 const original={dms:{[studentId]:[oldMessage],[otherId]:[{id:'m2',senderId:otherId,ts:2,type:'text',text:'Private'}]},leaderChat:[{id:'lc1'}]};
 assert.deepEqual(Object.keys(visibleClassData(student,original).dms),[studentId],'Students can only read their own DM thread');
