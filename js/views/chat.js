@@ -58,6 +58,7 @@ export const chat = {
       showFlags: can('moderation'),
       canPin: () => can('moderation'),
       me: () => u.id,
+      onEdit: saveState,
       ghostName: () => anonLabel(u.id, c.id),
       who: (m) => {
         const s = userById(m.senderId);
@@ -172,6 +173,7 @@ export const contactRep = {
       readAt: () => Number(cdata().dmRead?.[u.id]?.leader || 0),
       onPresencePoll: () => markRead(u.id, 'student'),
       me: () => u.id,
+      onEdit: saveState,
       who: (m) => { const sender = userById(m.senderId) || (m.senderId === rep.id ? rep : null); return { mine: m.senderId === u.id, name: m.senderId === u.id ? 'You' : sender?.username || rep.username, role: rolePart(sender), user: sender }; },
       onSend: async (p) => {
         const messages = thread();
@@ -231,6 +233,7 @@ export const inboxThread = {
       readAt: () => Number(cdata().dmRead?.[id]?.student || 0),
       onPresencePoll: () => markRead(id, 'leader'),
       me: () => u.id,
+      onEdit: saveState,
       who: (m) => { const sender = userById(m.senderId) || (m.senderId === id ? s : null); return { mine: m.senderId === u.id, name: sender?.username || (m.senderId === id ? s.username : 'Leader'), role: rolePart(sender), user: sender }; },
       onSend: async (p) => {
         const messages = (d.dms[id] ||= []);
@@ -277,6 +280,7 @@ export const lounge = {
       menu: (m) => (m.senderId === u.id || can('moderation') ? [{ k: 'delete', label: m.senderId === u.id ? 'Delete my message' : 'Delete as moderator', icon: 'trash', danger: true }] : []),
       onAction: async (k, m, { refresh }) => { if (k === 'delete' && (await confirmDialog({ title: 'Delete message?', message: 'It will be replaced by a note for all leaders.', confirmLabel: 'Delete', danger: true }))) { m.deleted = true; refresh(); } },
       canPin: () => true, me: () => u.id,
+      onEdit: saveState,
       onSend: async (p) => {
         const m = await appendMessageAndPersist(d.leaderChat, newMsg(p), saveState, 'Your message could not be saved. Check your connection and try again.');
         mentions(m, d.leaderChat, communityOf(), '/leader/lounge', (t) => isLeader(t));
@@ -365,6 +369,7 @@ export const groupChat = {
       fileVisibility: 'group', fileGroupId: id,
       showFlags: false,
       canPin: () => can('moderation') || can('groups'), me: () => u.id,
+      onEdit: saveState,
       who: (m) => { const s = userById(m.senderId); return { mine: m.senderId === u.id, name: s?.username || 'Member', role: rolePart(s), user: s }; },
       removedText: (m) => (m.removedBy ? 'Removed by a leader' : 'This message was deleted'),
       onSend: async (p) => {

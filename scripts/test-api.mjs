@@ -113,6 +113,14 @@ assert.doesNotMatch(chatUiSource,/Recorder|toggleVoice|data-c="mic"|aria-label="
 assert.doesNotMatch(chatSource,/allowVoice:\s*true/,'No chat screen enables voice sending');
 for(const expression of [/appendMessageAndPersist\(d\.chat/,/appendMessageAndPersist\(live\(\)\.messages/,/appendMessageAndPersist\(d\.leaderChat/])assert.match(chatSource,expression,'Every shared chat type persists messages before reporting success');
 assert.match(chatUiSource,/canUseGhost\(\)/,'Ghost Mode is gated by VIP status in the chat composer');
+assert.match(chatUiSource,/cfg\.onEdit\(m\)/,'Message edits wait for their persistent save callback');
+assert.match(chatUiSource,/m\.text = previous\.text/,'A failed message edit restores the original text');
+assert.equal((chatSource.match(/onEdit: saveState/g)||[]).length,5,'General chat, groups, DMs and leaders lounge all persist message edits');
+assert.match(readFileSync('css/styles.css','utf8'),/\.chat-item>\.li-t small\{[^}]*text-overflow:ellipsis;white-space:nowrap/,'Chat overview previews stay on one ellipsized line');
+const paymentHandler=readFileSync('server/handlers/vip-payment.js','utf8');
+assert.match(paymentHandler,/verifyPaystackReference\(reference\)/,'VIP membership is granted only after Paystack transaction verification');
+assert.match(paymentHandler,/activateVerifiedVipTransaction\(tx\)/,'A verified successful checkout activates the account VIP period');
+assert.match(readFileSync('js/app.js','utf8'),/await verifyVipPayment\(paystackReference\)/,'Successful checkout callbacks verify and apply the paid VIP membership');
 const pwaSource=readFileSync('js/core/pwa.js','utf8');
 assert.match(pwaSource,/beforeinstallprompt/,'PWA captures native install prompts');
 assert.match(pwaSource,/navigator\.serviceWorker\.register\('\/sw\.js'\)/,'PWA registers its service worker');
@@ -199,6 +207,10 @@ const ghostAttempt={id:'ghost-test',senderId:studentId,ts:6,type:'text',text:'An
 assert.throws(()=>enforceMessagePrivileges(student,{chat:[]},{chat:[ghostAttempt]}),/Ghost Mode is a VIP feature/,'Non-VIP message sends cannot enable Ghost Mode');
 assert.doesNotThrow(()=>enforceMessagePrivileges({...student,vipUntil:Date.now()+60000},{chat:[]},{chat:[ghostAttempt]}),'Active VIP members can send Ghost Mode messages');
 const ordinaryMessage={id:'ordinary-test',senderId:studentId,ts:6,type:'text',text:'Existing post',ghost:false};
+const editedMessage={...ordinaryMessage,text:'Updated post',editedAt:Date.now()};
+assert.throws(()=>enforceMessagePrivileges(student,{chat:[ordinaryMessage]},{chat:[editedMessage]}),/Only VIP members can edit/,'Non-VIP accounts cannot edit an existing message');
+assert.doesNotThrow(()=>enforceMessagePrivileges({...student,vipUntil:Date.now()+60000},{chat:[ordinaryMessage]},{chat:[editedMessage]}),'Active VIP members can edit their own text messages');
+assert.throws(()=>enforceMessagePrivileges({...student,vipUntil:Date.now()-1},{chat:[ordinaryMessage]},{chat:[editedMessage]}),/Only VIP members can edit/,'Expired memberships cannot edit messages');
 assert.throws(()=>enforceMessagePrivileges(student,{chat:[ordinaryMessage]},{chat:[{...ordinaryMessage,ghost:true}]}),/Ghost Mode is a VIP feature/,'Non-VIP users cannot switch an existing message into Ghost Mode');
 const legacyGhost={id:'legacy-ghost',senderId:studentId,ts:7,type:'text',text:'Old anonymous message',ghost:true};
 assert.doesNotThrow(()=>enforceMessagePrivileges(student,{chat:[legacyGhost]},{chat:[legacyGhost]}),'Existing Ghost Mode messages remain readable after the feature becomes VIP-only');
