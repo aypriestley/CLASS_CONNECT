@@ -1,5 +1,5 @@
 -- CLASS CONNECT v4: manager audit log. Run once in the Supabase SQL editor (safe to run again).
--- Also run supabase-username-per-community.sql if you have not already.
+-- Also run supabase-username-global-unique.sql if you have not already.
 
 create table if not exists public.cc_audit_log (
   id bigserial primary key,

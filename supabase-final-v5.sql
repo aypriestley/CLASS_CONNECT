@@ -1,5 +1,5 @@
 -- CLASS CONNECT: final database step (v5). Safe to run more than once.
--- Run AFTER: (1) the base schema, (2) supabase-username-per-community.sql, (3) supabase-vip-update-v4.sql.
+-- Run AFTER: (1) the base schema, (2) supabase-username-global-unique.sql, (3) supabase-vip-update-v4.sql.
 
 -- 1. Make sure the audit log is private like every other table.
 alter table if exists public.cc_audit_log enable row level security;

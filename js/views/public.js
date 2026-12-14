@@ -220,6 +220,15 @@ export function showRecoveryCode(code, then) {
   s.el.querySelector('[data-done]').addEventListener('click', () => { s.close(); then?.(); });
 }
 const busy = (f, on) => { const b = f.querySelector('button[type=submit]'); if (b) b.disabled = on; };
+const registrationError = (f, e) => {
+  busy(f, false);
+  if (e?.code === 'USERNAME_TAKEN') {
+    fieldErr(f, 'username', e.message);
+    f.username.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    return;
+  }
+  toast(e.message || 'Could not create the account. Please try again.', 'err');
+};
 const accountRoute = (u) => u.role === 'leader' && u.status !== 'active' ? '/status'
   : u.role === 'leader' ? (communityOf(u)?.status === 'setup' ? '/setup' : '/leader') : '/home';
 
@@ -240,7 +249,7 @@ registerForms({
       const result = await signUpAccount({ password: f.password.value, username: u, role: 'student', email, schoolName: c.school, departmentName: c.dept, level: c.level, communityId: c.id });
       st.schoolId = st.deptId = st.level = '';
       toast(`Welcome, ${u}!`, 'ok'); showRecoveryCode(result.recoveryCode, () => go('/home', { replace: true }));
-    } catch (e) { busy(f, false); toast(e.message || 'Could not create the account.', 'err'); }
+    } catch (e) { registrationError(f, e); }
   },
   'register-leader': async (f) => {
     clearErr(f);
@@ -262,7 +271,7 @@ registerForms({
       const user = result.user;
       toast(user?.founding ? 'Community created. You are its Founding Leader.' : 'Your leader account has been created.', 'ok');
       showRecoveryCode(result.recoveryCode, () => go(accountRoute(user), { replace: true }));
-    } catch (e) { busy(f, false); toast(e.message || 'Could not create the account.', 'err'); }
+    } catch (e) { registrationError(f, e); }
   },
   'forgot-reset': async (f) => {
     clearErr(f);

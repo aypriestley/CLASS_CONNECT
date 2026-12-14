@@ -1,7 +1,7 @@
 import { S, blankData, defaultPrefs, login as setLocalSession, logout as clearLocalSession } from './store.js';
 import { clearBlobCache, saveState, loadState, resetSyncState } from './storage.js';
 let activeUser=null, lastAuthError='';
-const api=async(action,body={})=>{const r=await fetch('/api/auth',{method:action==='me'?'GET':'POST',credentials:'include',headers:{'content-type':'application/json'},body:action==='me'?undefined:JSON.stringify({action,...body})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Account request failed.');return d;};
+const api=async(action,body={})=>{const r=await fetch('/api/auth',{method:action==='me'?'GET':'POST',credentials:'include',headers:{'content-type':'application/json'},body:action==='me'?undefined:JSON.stringify({action,...body})});const d=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(d.error||'Account request failed.');e.status=r.status;e.code=String(d.code||'');throw e;}return d;};
 function clearAuthenticatedState(){activeUser=null;resetSyncState();clearBlobCache();S.users=[];S.data={};S.notifs={};clearLocalSession();}
 function populateDirectory(directory){if(!directory)return;S.schools=directory.schools||[];S.departments=directory.departments||[];S.communities=(directory.communities||[]).map(c=>({...c,createdAt:Date.now(),courses:c.courses||['General'],features:c.features||{},settings:c.settings||{}}));if(Array.isArray(directory.users))S.users=directory.users.map(u=>({...u,prefs:{...defaultPrefs(),...(u.prefs||{})}}));}
 const ADMIN_VIEW_KEY='cc_admin_view';
