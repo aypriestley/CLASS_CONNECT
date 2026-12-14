@@ -14,13 +14,14 @@ export const getAuthUser=()=>activeUser;
 export const authStatusMessage=()=>lastAuthError;
 export async function refreshDirectory(){return true;}
 export async function hydrateSignedInUser(){try{const d=await api('me');if(d.directory)populateDirectory(d.directory);if(!d.user){clearAuthenticatedState();return null;}lastAuthError='';return applyUser(d.user,d.directory);}catch(e){lastAuthError=e.message;clearAuthenticatedState();return null;}}
-export async function signUpAccount(details){const d=await api('register',details);resetSyncState();const user=applyUser(d.user,d.directory);await loadState();return {needsVerification:false,user,recoveryCode:d.recoveryCode||''};}
+function refreshAfterAuth(user){loadState().catch(e=>{lastAuthError=e.message||'Could not load class data.';}).finally(()=>{if(activeUser?.id===user.id)window.dispatchEvent(new Event('cc:auth-hydrated'));});}
+export async function signUpAccount(details){const d=await api('register',details);resetSyncState();const user=applyUser(d.user,d.directory);refreshAfterAuth(user);return {needsVerification:false,user,recoveryCode:d.recoveryCode||''};}
 export async function resolveInvite(code){const d=await api('resolve-invite',{code});return d.community;}
 export async function getInviteCode(communityId){const d=await api('invite-code',communityId?{communityId}:{});return d.code;}
 export async function publishCommunity(communityId, setupStep = 6){return api('publish-community',{communityId,setupStep});}
 export async function resetPassword(email,recoveryCode,newPassword){const d=await api('forgot-reset',{email,recoveryCode,newPassword});resetSyncState();const user=applyUser(d.user,d.directory);await loadState();return {user,recoveryCode:d.recoveryCode};}
 export async function setRecovery(email,password){const d=await api('set-recovery',{email,password});applyUser(d.user);return d.recoveryCode;}
-export async function signInAccount(username,password){const d=await api('login',{username,password});resetSyncState();const user=applyUser(d.user,d.directory);loadState().catch(e=>{lastAuthError=e.message||'Could not load class data.';});return user;}
+export async function signInAccount(username,password){const d=await api('login',{username,password});resetSyncState();const user=applyUser(d.user,d.directory);refreshAfterAuth(user);return user;}
 export async function signOutAccount(){
  const pendingSave=saveState().catch(()=>false);
  api('logout').catch(()=>{});

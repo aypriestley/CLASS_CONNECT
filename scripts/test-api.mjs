@@ -67,6 +67,17 @@ assert.doesNotMatch(usernameMigration,/create\s+unique\s+index\s+if\s+not\s+exis
   for(const key of keys){if(oldEnv[key]===undefined)delete process.env[key];else process.env[key]=oldEnv[key];}
  }
 }
+{
+ const oldEnv={url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SERVICE_ROLE_KEY,secret:process.env.AUTH_SECRET},oldFetch=globalThis.fetch;
+ const accountId='self-delete-test';process.env.SUPABASE_URL='https://class-connect-test.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='test-service-role-key-long-enough';process.env.AUTH_SECRET='test-auth-secret-that-is-long-enough-for-the-test';
+ try{
+  const payload=Buffer.from(JSON.stringify({id:accountId,exp:Date.now()+3600000})).toString('base64url');const sig=createHmac('sha256',process.env.AUTH_SECRET).update(payload).digest('base64url');
+  let calls=0;globalThis.fetch=async(url,options={})=>{calls++;assert.equal(options.method,'DELETE','Self-delete performs no full account read');assert.match(String(url),/id=eq\.self-delete-test/);assert.match(String(url),/is_admin=eq\.false/);assert.match(String(url),/username=not\.ilike\.aypriestley/);return new Response(JSON.stringify([{id:accountId}]),{status:200,headers:{'content-type':'application/json'}});};
+  const res={headers:{},setHeader(k,v){this.headers[k]=v;},end(body){this.body=body;}};
+  await authHandler({method:'POST',headers:{host:'class-connect.local',origin:'http://class-connect.local','x-forwarded-for':'198.51.100.211',cookie:`cc_session=${payload}.${sig}`},body:{action:'delete'}},res);
+  assert.equal(res.statusCode,200,'A signed-in non-admin can delete their account');assert.equal(calls,1,'Self-delete uses one database request');assert.match(res.headers['set-cookie'],/Max-Age=0/,'Successful deletion clears the session cookie');
+ }finally{globalThis.fetch=oldFetch;for(const[k,v]of Object.entries({SUPABASE_URL:oldEnv.url,SUPABASE_SERVICE_ROLE_KEY:oldEnv.key,AUTH_SECRET:oldEnv.secret})){if(v===undefined)delete process.env[k];else process.env[k]=v;}}
+}
 const cleanup=readFileSync('server/handlers/cleanup-messages.js','utf8');
 assert.match(cleanup,/RETENTION_MS=60\*24\*60\*60\*1000/);assert.match(cleanup,/deleteStoredFile/);
 console.log('API contract checks passed. Live Supabase, Paystack and Vercel tests require deployment credentials and are not simulated here.');
@@ -104,6 +115,11 @@ assert.match(assignmentView,/data-as-reply-count/,'Assignment reply counts updat
 assert.match(assignmentView,/reply\.deleted = true[\s\S]*await saveState\(\)/,'Removing an assignment reply persists its tombstone before updating the visible count');
 const authSource=readFileSync('js/core/auth.js','utf8');
 assert.match(authSource,/const d=await api\('me'\);if\(d\.directory\)populateDirectory\(d\.directory\);if\(!d\.user\)/,'Signed-out devices retain the public community directory returned by auth bootstrap');
+const signUpSource=authSource.slice(authSource.indexOf('export async function signUpAccount'),authSource.indexOf('export async function resolveInvite'));
+assert.doesNotMatch(signUpSource,/await loadState\(/,'Successful sign-up does not wait for class-data hydration before returning');
+assert.match(signUpSource,/refreshAfterAuth\(user\)/,'Sign-up starts background hydration after establishing the local session');
+assert.match(readFileSync('js/app.js','utf8'),/cc:auth-hydrated[\s\S]*rerender\(\)/,'The active route refreshes when post-auth hydration finishes');
+assert.match(publicAuth,/busy\(f, true, 'Creating account…'\)/,'Registration provides immediate progress feedback');
 const signOutSource=authSource.slice(authSource.indexOf('export async function signOutAccount()'));
 assert.ok(signOutSource.indexOf('clearAuthenticatedState()')<signOutSource.indexOf('await pendingSave'),'Logout clears the local session before waiting on network work');
 const shellSource=readFileSync('js/core/shell.js','utf8');

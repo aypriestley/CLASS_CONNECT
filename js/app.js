@@ -59,6 +59,7 @@ setRoutes([
 ]);
 
 const app = document.getElementById('app');
+window.addEventListener('cc:auth-hydrated', () => { if (S.session) rerender(); });
 
 // Always paint something before network/session hydration starts. On a slow
 // mobile connection, waiting on an API request with an empty #app looks like
