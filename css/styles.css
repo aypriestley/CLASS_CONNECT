@@ -416,6 +416,9 @@ a.icon-btn[aria-label="Back"]+.logo-full{margin:0 auto}
 .land-foot{max-width:1160px;width:100%;margin:0 auto;padding:18px 20px 30px;display:flex;flex-wrap:wrap;gap:10px 22px;justify-content:space-between;align-items:center;color:var(--muted);font-size:13px;border-top:1px solid var(--line);position:relative;z-index:1}
 .land-foot a{font-weight:650}
 
+/* The decorative SVG can trigger horizontal GPU banding on some Android browsers. */
+@media(max-width:899px){.swoosh{display:none}.landing-body>*{min-width:0}.mini{min-width:0}}
+
 /* ---------- home / dashboard ---------- */
 .hero{position:relative;overflow:hidden;color:#fff;border-radius:28px;padding:16px 18px 18px;background:radial-gradient(520px 260px at 100% 0,rgba(255,255,255,.14),transparent 62%),linear-gradient(150deg,#0e6a70 0%,#0a4f54 58%,#08393d 100%);box-shadow:var(--shadow-lg),inset 0 1px 0 rgba(255,255,255,.22);margin-bottom:14px}
 :root[data-theme="dark"] .hero{background:radial-gradient(520px 260px at 100% 0,rgba(255,255,255,.08),transparent 62%),linear-gradient(150deg,#115f64 0%,#0b4448 58%,#082f32 100%)}

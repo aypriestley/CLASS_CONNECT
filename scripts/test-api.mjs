@@ -117,7 +117,7 @@ const pwaSource=readFileSync('js/core/pwa.js','utf8');
 assert.match(pwaSource,/beforeinstallprompt/,'PWA captures native install prompts');
 assert.match(pwaSource,/navigator\.serviceWorker\.register\('\/sw\.js'\)/,'PWA registers its service worker');
 assert.doesNotMatch(pwaSource,/addEventListener\('load'/,'PWA setup does not wait for a load event that may have already fired');
-assert.match(readFileSync('sw.js','utf8'),/cc-v26-leader-recovery/,'PWA cache version changes when install assets change');
+assert.match(readFileSync('sw.js','utf8'),/cc-v27-mobile-rendering-fix/,'PWA cache version changes when install assets change');
 assert.match(readFileSync('sw.js','utf8'),/addEventListener\('push'/,'Service worker displays background push notifications');
 assert.match(pwaSource,/enablePushNotifications/,'Account can opt in to push notifications');
 const storageSource=readFileSync('js/core/storage.js','utf8');
