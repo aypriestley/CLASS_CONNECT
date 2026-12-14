@@ -1,6 +1,6 @@
 import { randomBytes, scrypt as scryptCb, timingSafeEqual, createHmac } from 'node:crypto';
 import { promisify } from 'node:util';
-import { env, send, readJson, guard, getAccounts, upsertAccount, removeAccount, createLeaderApproval, updateLeaderApproval, inviteCode } from './_lib.js';
+import { env, send, readJson, guard, getAccounts, upsertAccount, removeSelfAccount, createLeaderApproval, updateLeaderApproval, inviteCode } from './_lib.js';
 const scrypt = promisify(scryptCb);
 const ADMIN_USERNAME = 'aypriestley';
 const cookieName = 'cc_session';
@@ -48,6 +48,11 @@ async function handler(req,res) {
  try {
   if(action==='logout'){clearCookie(res);return send(res,200,{ok:true});}
   const token=readToken(req);
+  if(action==='delete'){
+   if(!token)return send(res,401,{error:'Please log in first.'});
+   if(!await removeSelfAccount(token.id))return send(res,403,{error:'This account cannot be deleted. Sign in again or contact support.'});
+   clearCookie(res);return send(res,200,{ok:true});
+  }
   const db=await readDb();
   if(action==='register'){
    const username=String(input.username||'').trim(); const password=String(input.password||'');
@@ -178,7 +183,6 @@ async function handler(req,res) {
    await upsertAccount(user);
    return send(res,200,{user:publicUser(user)});
   }
-  if(action==='delete'){if(db.accounts[index].isAdmin)return send(res,403,{error:'The founding administrator account is protected.'});const gone=db.accounts[index];await removeAccount(gone.id);clearCookie(res);return send(res,200,{ok:true});}
   if(action==='update'){
    if(input.role!==undefined&&!db.accounts[index].isAdmin&&String(input.role)!==db.accounts[index].role)return send(res,403,{error:'An account role cannot be changed.'});
    const username=String(input.username||'').trim();

@@ -118,8 +118,9 @@ registerActions({
       <div class="menu-list" style="margin-top:12px"><a class="menu-link" href="#/account" data-sheet-close>${ic('user', 20)}Account settings</a><a class="menu-link" href="#/vip" data-sheet-close>${ic('gem', 20)}VIP membership</a>${isInstalled() ? '' : `<button data-pwa data-a="pwa-install">${ic('download', 20)}Install app</button>`}<button class="danger" data-a="logout">${ic('logout', 20)}Log out</button></div>`);
     s.el.addEventListener('click', (e) => { if (e.target.closest('[data-a="pwa-install"],[data-a="logout"]')) s.close(); });
   },
-  'acc-delete': async () => {
+  'acc-delete': async (el) => {
     if (!(await confirmDialog({ title: 'Delete your account?', message: 'This permanently removes your account from Supabase. You will be logged out and can register again with a new account.', confirmLabel: 'Delete account' }))) return;
-    try { await deleteAccount(); logout(); go('/', { replace: true }); toast('Your account has been deleted.', 'ok'); } catch (e) { toast(e.message || 'Could not delete your account.', 'err'); }
+    const label = el.textContent; el.disabled = true; el.setAttribute('aria-busy', 'true'); el.textContent = 'Deleting account…';
+    try { await deleteAccount(); logout(); go('/', { replace: true }); toast('Your account has been deleted.', 'ok'); } catch (e) { if (el.isConnected) { el.disabled = false; el.removeAttribute('aria-busy'); el.textContent = label; } toast(e.message || 'Could not delete your account.', 'err'); }
   },
 });

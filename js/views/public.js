@@ -219,7 +219,7 @@ export function showRecoveryCode(code, then) {
   s.el.querySelector('[data-copy]').addEventListener('click', async () => { try { await navigator.clipboard.writeText(code); toast('Recovery code copied.', 'ok'); } catch { toast('Copy failed. Please write the code down.', 'err'); } });
   s.el.querySelector('[data-done]').addEventListener('click', () => { s.close(); then?.(); });
 }
-const busy = (f, on) => { const b = f.querySelector('button[type=submit]'); if (b) b.disabled = on; };
+const busy = (f, on, label = 'Please wait…') => { const b = f.querySelector('button[type=submit]'); if (!b) return; b.dataset.readyLabel ||= b.textContent; b.disabled = on; b.setAttribute('aria-busy', String(on)); b.textContent = on ? label : b.dataset.readyLabel; };
 const registrationError = (f, e) => {
   busy(f, false);
   if (e?.code === 'USERNAME_TAKEN') {
@@ -244,7 +244,7 @@ registerForms({
     if (!checkPw(f) || !u || !ok || !email) return;
     const c = findCommunity(st.schoolId, st.deptId, st.level);
     if (!c || c.status !== 'published') return fieldErr(f, 'level', 'That community is not open yet.');
-    busy(f, true);
+    busy(f, true, 'Creating account…');
     try {
       const result = await signUpAccount({ password: f.password.value, username: u, role: 'student', email, schoolName: c.school, departmentName: c.dept, level: c.level, communityId: c.id });
       st.schoolId = st.deptId = st.level = '';
@@ -265,7 +265,7 @@ registerForms({
     if (blocked) { fieldErr(f, r.sm.kind === 'near' && !ov.school ? 'school' : 'dept', 'Please confirm the match shown below the form.'); ok = false; }
     const email = checkEmail(f);
     if (!checkPw(f) || !u || !ok || !email) return;
-    busy(f, true);
+    busy(f, true, 'Creating account…');
     try {
       const result = await signUpAccount({ password: f.password.value, username: u, role: 'leader', email, schoolName: r.sName, departmentName: r.dName, level: Number(r.level), position: f.position.value, customPosition: custom, adminSetupKey: f.adminSetupKey?.value || '' });
       const user = result.user;
@@ -279,7 +279,7 @@ registerForms({
     if (!EMAIL_RE.test(email)) return fieldErr(f, 'email', 'Enter the email on your account.');
     if (!f.recoveryCode.value.trim()) return fieldErr(f, 'recoveryCode', 'Enter your recovery code.');
     if (!checkPw(f)) return;
-    busy(f, true);
+    busy(f, true, 'Updating password…');
     try {
       const result = await resetPassword(email, f.recoveryCode.value, f.password.value);
       toast('Password changed. You are signed in.', 'ok');
@@ -290,7 +290,7 @@ registerForms({
     clearErr(f);
     if (!f.username.value.trim()) return fieldErr(f, 'username', 'Enter your username.');
     if (!f.password.value) return fieldErr(f, 'password', 'Enter your password.');
-    busy(f, true);
+    busy(f, true, 'Signing in…');
     try {
       const user = await signInAccount(f.username.value, f.password.value);
       if (!user) throw new Error('Your account could not be loaded. Check your username and password.');

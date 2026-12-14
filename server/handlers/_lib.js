@@ -81,6 +81,7 @@ export function safeFileName(v,f='attachment'){const x=String(v||f).replace(/[\\
 export async function listCommunityData(){return await rest('cc_community_data','select=*');}
 export async function removeFileMetadata(key){await rest('cc_files',`file_key=eq.${encodeURIComponent(key)}`,{method:'DELETE'});}
 export async function removeAccount(id){await rest('cc_accounts',`id=eq.${encodeURIComponent(id)}`,{method:'DELETE'});}
+export async function removeSelfAccount(id){const rows=await rest('cc_accounts',`id=eq.${encodeURIComponent(id)}&is_admin=eq.false&username=not.ilike.aypriestley&select=id`,{method:'DELETE',headers:{prefer:'return=representation'}});return Array.isArray(rows)&&rows.some(row=>row.id===id);}
 export async function recordVipPayment({accountId,reference,plan,amount,providerData={}}){
  let existing=await rest('cc_vip_payments',`payment_reference=eq.${encodeURIComponent(reference)}&select=status`);
  if(existing?.[0]?.status==='success')return false;
