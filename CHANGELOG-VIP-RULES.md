@@ -1,7 +1,7 @@
 # VIP, accounts and manager access update
 
 - Removed the "two usernames for Student + Leader" note. New rule shown instead: each person can only have one account (server blocks registering while signed in).
-- Usernames are unique only inside one school + department + level. Same username is fine in another school/course. Login matches by password across same-named accounts. Run `supabase-username-per-community.sql` once in Supabase.
+- Usernames are unique platform-wide, without regard to case. Each username can belong to only one account, and login matches that account directly. Run `supabase-username-global-unique.sql` once in Supabase.
 - VIP: the word "VIP" is written under the username. The diamond is for leaders only.
 - Glass interface is VIP-only (solid surfaces for everyone else). The platform-wide VIP trial was turned off because it gave glass to everyone.
 - VIP explanations/examples moved from the landing page and top of the VIP page to the payment area. Yearly plan shows "Save 16.7%".

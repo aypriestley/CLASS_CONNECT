@@ -18,6 +18,55 @@ const payment=readFileSync('server/handlers/vip-payment.js','utf8');
 assert.match(payment,/verifyPaystackReference/);assert.match(payment,/PAYSTACK_SECRET_KEY/);
 const auth=readFileSync('server/handlers/auth.js','utf8');
 assert.match(auth,/aypriestley/);assert.match(auth,/vipLifetime/);
+assert.match(auth,/cc_accounts_username_unique/,'Registration matches the platform-wide username constraint');
+assert.match(auth,/USERNAME_TAKEN/,'Username conflicts have a stable client error code');
+assert.match(auth,/i!==index&&String\(a\.username\|\|''\)\.toLowerCase\(\)===username\.toLowerCase\(\)/,'Profile username updates check platform-wide conflicts');
+const publicAuth=readFileSync('js/views/public.js','utf8');
+assert.match(publicAuth,/USERNAME_TAKEN[\s\S]*fieldErr\(f, 'username', e\.message\)/,'Registration shows a duplicate username on the username field');
+const usernameMigration=readFileSync('supabase-username-global-unique.sql','utf8');
+assert.match(usernameMigration,/create unique index if not exists cc_accounts_username_unique[\s\S]*lower\(username\)/i,'The checked-in SQL rule is case-insensitive and global');
+assert.doesNotMatch(usernameMigration,/create\s+unique\s+index\s+if\s+not\s+exists\s+cc_accounts_username_per_community/i,'The SQL file no longer reinstates the conflicting per-community policy');
+{
+ const keys=['SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY','AUTH_SECRET'];
+ const oldEnv=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+ const oldFetch=globalThis.fetch;
+ process.env.SUPABASE_URL='https://class-connect-test.supabase.co';
+ process.env.SUPABASE_SERVICE_ROLE_KEY='test-service-role-key-long-enough';
+ process.env.AUTH_SECRET='test-auth-secret-that-is-long-enough-for-the-test';
+ const makeRes=()=>({headers:{},setHeader(k,v){this.headers[k]=v;},end(body){this.body=body;}});
+ const makeReq=body=>({method:'POST',headers:{host:'class-connect.local',origin:'http://class-connect.local','x-forwarded-for':'198.51.100.10'},body});
+ const register={action:'register',username:'Ayeni',password:'StrongPass123',email:'new-person@example.com',role:'leader',schoolName:'New University',departmentName:'Electrical Engineering',level:100,position:'Class Representative'};
+ try{
+  let calls=0;
+  globalThis.fetch=async()=>{calls++;return new Response(JSON.stringify([{id:'existing-user',username:'Ayeni',password_hash:'x',password_salt:'y',role:'leader',status:'active',is_admin:false,community_id:'another-community',account_data:{email:'existing@example.com'}}]),{status:200,headers:{'content-type':'application/json'}});};
+  const knownConflict=makeRes();
+  await authHandler(makeReq(register),knownConflict);
+  const knownBody=JSON.parse(knownConflict.body);
+  assert.equal(knownConflict.statusCode,409);
+  assert.equal(knownBody.code,'USERNAME_TAKEN');
+  assert.match(knownBody.error,/Ayeni.*already exists/i);
+  assert.doesNotMatch(knownBody.error,/supabase|23505|cc_accounts/i);
+  assert.equal(calls,1,'Known username conflicts stop before any account write');
+
+  calls=0;
+  globalThis.fetch=async(url,options={})=>{
+   calls++;
+   if(options.method==='POST')return new Response(JSON.stringify({code:'23505',details:'Key (lower(username))=(newleader) already exists.',hint:null,message:'duplicate key value violates unique constraint "cc_accounts_username_unique"'}),{status:409,headers:{'content-type':'application/json'}});
+   return new Response('[]',{status:200,headers:{'content-type':'application/json'}});
+  };
+  const raceConflict=makeRes();
+  await authHandler(makeReq({...register,username:'NewLeader'}),raceConflict);
+  const raceBody=JSON.parse(raceConflict.body);
+  assert.equal(raceConflict.statusCode,409);
+  assert.equal(raceBody.code,'USERNAME_TAKEN');
+  assert.match(raceBody.error,/NewLeader.*already exists/i);
+  assert.doesNotMatch(raceBody.error,/supabase|23505|cc_accounts|constraint/i,'Database race details never reach the user');
+  assert.equal(calls,2,'Race test reads accounts and attempts one insert');
+ } finally {
+  globalThis.fetch=oldFetch;
+  for(const key of keys){if(oldEnv[key]===undefined)delete process.env[key];else process.env[key]=oldEnv[key];}
+ }
+}
 const cleanup=readFileSync('server/handlers/cleanup-messages.js','utf8');
 assert.match(cleanup,/RETENTION_MS=60\*24\*60\*60\*1000/);assert.match(cleanup,/deleteStoredFile/);
 console.log('API contract checks passed. Live Supabase, Paystack and Vercel tests require deployment credentials and are not simulated here.');
