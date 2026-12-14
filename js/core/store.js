@@ -92,9 +92,10 @@ const live = () => S.communities.filter((c) => c.status === 'published');
 export const joinableSchools = () => S.schools.filter((s) => live().some((c) => c.schoolId === s.id)).sort((a, b) => a.name.localeCompare(b.name));
 export const joinableDepts = (schoolId) => S.departments.filter((d) => d.schoolId === schoolId && live().some((c) => c.deptId === d.id)).sort((a, b) => a.name.localeCompare(b.name));
 export const joinableLevels = (deptId) => [...new Set(live().filter((c) => c.deptId === deptId).map((c) => c.level))].sort((a, b) => a - b);
-export const registeredSchools = () => S.schools.filter((s) => S.communities.some((c) => c.schoolId === s.id)).sort((a, b) => a.name.localeCompare(b.name));
-export const registeredDepts = (schoolId) => S.departments.filter((d) => d.schoolId === schoolId && S.communities.some((c) => c.deptId === d.id)).sort((a, b) => a.name.localeCompare(b.name));
-export const registeredLevels = (deptId) => [...new Set(S.communities.filter((c) => c.deptId === deptId).map((c) => c.level))].sort((a, b) => a - b);
+// Public registration counts only communities that have actually been published.
+export const registeredSchools = () => S.schools.filter((s) => live().some((c) => c.schoolId === s.id)).sort((a, b) => a.name.localeCompare(b.name));
+export const registeredDepts = (schoolId) => S.departments.filter((d) => d.schoolId === schoolId && live().some((c) => c.deptId === d.id)).sort((a, b) => a.name.localeCompare(b.name));
+export const registeredLevels = (deptId) => [...new Set(live().filter((c) => c.deptId === deptId).map((c) => c.level))].sort((a, b) => a - b);
 export const levelsInDept = (deptId) => S.communities.filter((c) => c.deptId === deptId).sort((a, b) => a.level - b.level);
 
 /* ---------- notifications ---------- */

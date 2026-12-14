@@ -7,6 +7,8 @@ import classDataHandler from '../server/handlers/class-data.js';
 import { visibleClassData, enforceDmWriteAccess, preservePrivateData, enforceMessagePrivileges, mergeSharedData, enforceLeaderOnlyAreas, enforceDiscussionWriteAccess } from '../server/handlers/class-data.js';
 import { mergeMessageNotifications } from '../server/handlers/push.js';
 import { appendMessageAndPersist } from '../js/core/chat-persistence.js';
+globalThis.location ||= { protocol: 'https:' };
+const { S, registeredSchools, registeredDepts, registeredLevels } = await import('../js/core/store.js');
 const api=readFileSync('api/[...path].js','utf8');
 assert.match(api,/bodyParser:\s*false/,'Raw request body remains available for Paystack webhook signature verification');
 for(const route of ['auth','class-data','cleanup-messages','dm-presence','download-url','github-download','file-download','paystack-webhook','platform-admin','push','upload-file','vip-payment'])assert.ok(api.includes(`${route}:`)||api.includes(`'${route}':`),`API route ${route} remains dispatched`);
@@ -338,6 +340,20 @@ assert.match(routerSource,/without our ccIdx marker/,'Unstamped mobile history p
 const storeSource=readFileSync('js/core/store.js','utf8');
 assert.match(storeSource,/joinableLevels = \(deptId\) => \[\.\.\.new Set\(/,'Published class levels are not duplicated in community selectors');
 assert.match(storeSource,/registeredLevels = \(deptId\) => \[\.\.\.new Set\(/,'Registered class levels are not duplicated in registration selectors');
+{
+ const previous={schools:S.schools,departments:S.departments,communities:S.communities};
+ S.schools=[{id:'draft-school',name:'Draft School'}];
+ S.departments=[{id:'draft-dept',schoolId:'draft-school',name:'Draft Department'}];
+ S.communities=[{id:'draft-community',schoolId:'draft-school',deptId:'draft-dept',level:100,status:'setup'}];
+ assert.deepEqual(registeredSchools(),[],'A school with only an unpublished community is not registered publicly');
+ assert.deepEqual(registeredDepts('draft-school'),[],'A department with only an unpublished community is not registered publicly');
+ assert.deepEqual(registeredLevels('draft-dept'),[],'An unpublished level is not offered for student registration');
+ S.communities[0].status='published';
+ assert.equal(registeredSchools().length,1,'Publishing the community makes its school count');
+ assert.equal(registeredDepts('draft-school').length,1,'Publishing the community makes its department count');
+ assert.deepEqual(registeredLevels('draft-dept'),[100],'Publishing the community makes its level available');
+ S.schools=previous.schools;S.departments=previous.departments;S.communities=previous.communities;
+}
 assert.match(readFileSync('js/core/ui.js','utf8'),/popstate/,'The phone Back button closes open sheets');
 assert.match(readFileSync('js/core/ui.js','utf8'),/cc-sheet-history-pop/,'Sheet history consumption is announced to the router');
 assert.match(readFileSync('js/core/router.js','utf8'),/sheetPops/,'Router ignores popstates already consumed by sheets');
