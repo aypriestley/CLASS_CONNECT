@@ -28,7 +28,7 @@ const aside = (title, text) => `<aside class="auth-aside">${logoFull(44)}<div><h
   <div class="aside-points"><div class="aside-point"><span class="li-ic">${ic('chat', 18)}</span>Class chat, groups and private messages</div><div class="aside-point"><span class="li-ic or">${ic('clipboard', 18)}</span>Assignments, announcements and timetables</div><div class="aside-point"><span class="li-ic gr">${ic('book', 18)}</span>PDF resources and text messaging in one place</div></div></aside>`;
 const authWrap = (a, inner) => `<div class="plain"><div class="auth">${a}<div class="plain-in">${inner}</div></div></div>`;
 const authNotice = () => !authConfigured()
-  ? `<div class="banner wn" role="status">${ic('info',18)}<span>Supabase storage is not configured yet. Add the server-side Supabase settings in Vercel.</span></div>`
+  ? `<div class="banner wn" role="status">${ic('info',18)}<span>The secure account service is not configured yet. Please try again later.</span></div>`
   : (authStatusMessage() ? `<div class="banner wn" role="status">${ic('alert',18)}<span>${esc(authStatusMessage())}</span></div>` : '');
 
 /* ---------- landing ---------- */
@@ -151,9 +151,12 @@ function liveHint(f) {
   }
   if (r.sName && r.dName && r.level && !blocked) {
     const exists = r.schoolRec && r.deptRec ? findCommunity(r.schoolRec.id, r.deptRec.id, r.level) : null;
-    html += exists?.hasActiveLeader
-      ? `<div class="banner wn">${ic('hourglass', 20)}<div><b>${esc(exists.dept)} ${r.level} Level already has an active leader</b><br>Your application goes to an active leader of this same class community for approval. You will have no leader access until approved.</div></div>`
-      : `<div class="banner">${ic('crown', 20)}<div><b>You'll be the Founding Leader</b><br>No active leader exists for this ${esc(r.dName)} ${r.level} Level community, so you can establish it without approval.</div></div>`;
+    const futaCs = r.sName.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim() === 'federal university of technology akure' && r.dName.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim() === 'computer science';
+    html += futaCs
+      ? `<div class="banner">${ic('check', 20)}<div><b>Computer Science class representatives can register now</b><br>This leader account becomes active without platform approval. The app administrator can still see and manage all leaders.</div></div>`
+      : exists?.hasActiveLeader
+        ? `<div class="banner wn">${ic('hourglass', 20)}<div><b>${esc(exists.dept)} ${r.level} Level already has an active leader</b><br>Your application goes to an active leader of this same class community for approval.</div></div>`
+        : `<div class="banner">${ic('crown', 20)}<div><b>You'll lead this class community</b><br>No active leader exists for this ${esc(r.dName)} ${r.level} Level community, so you can establish it without approval.</div></div>`;
   }
   f.querySelector('#match').innerHTML = html;
   return { blocked, r };
@@ -269,7 +272,7 @@ registerForms({
     try {
       const result = await signUpAccount({ password: f.password.value, username: u, role: 'leader', email, schoolName: r.sName, departmentName: r.dName, level: Number(r.level), position: f.position.value, customPosition: custom, adminSetupKey: f.adminSetupKey?.value || '' });
       const user = result.user;
-      toast(user?.founding ? 'Community created. You are its Founding Leader.' : 'Your leader account has been created.', 'ok');
+      toast(user?.bootstrapLeader ? 'Your class representative account is active.' : user?.founding ? 'Community created. You are its Founding Leader.' : 'Your leader account has been created.', 'ok');
       showRecoveryCode(result.recoveryCode, () => go(accountRoute(user), { replace: true }));
     } catch (e) { registrationError(f, e); }
   },
@@ -386,6 +389,13 @@ registerActions({
   },
   'do-logout': async () => { try { await signOutAccount(); logout(); go('/', { replace: true }); } catch (e) { toast(e.message || 'Could not log out.', 'err'); } },
 });
+
+export const privacy = {
+  shell: 'plain',
+  render() {
+    return `<div class="plain"><div class="plain-in">${top('/')}<h1 class="page-t">Privacy Policy</h1><p class="page-s">How CLASS CONNECT handles account and class information</p><div class="card"><h3>Information we use</h3><p class="muted">CLASS CONNECT uses the account details you provide, class membership information, messages, resources and activity needed to operate your community.</p><h3>How it is used</h3><p class="muted">Information is used to provide class communication, account recovery, moderation and platform maintenance. The founding administrator may review platform activity and remove accounts or communities when necessary to keep the service safe.</p><h3>Your choices</h3><p class="muted">You can log out, request account help, or delete your account from Account settings. For privacy questions, contact <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>.</p></div></div></div>`;
+  },
+};
 
 /* ---------- public directory ---------- */
 export const directory = {

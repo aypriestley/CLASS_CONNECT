@@ -95,7 +95,7 @@ export async function loadState() {
     try { await pullRemote(user, { force: true }); return; }
     catch (error) {
       console.warn('Shared class data could not be loaded:', error.message);
-      import('./ui.js').then((ui) => ui.toast(`Could not load the latest class data: ${error.message || 'The server could not reach Supabase.'}`, 'err'));
+      import('./ui.js').then((ui) => ui.toast(`Could not load the latest class data: ${error.message || 'The secure service could not be reached.'}`, 'err'));
     }
   }
   try {
@@ -143,7 +143,7 @@ export async function saveState() {
         if (attempt < 4) { await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1))); continue; }
         throw new Error(result.error || 'Another device is saving class data. Please try again.');
       }
-      if (!response.ok) throw new Error(result.error || 'Supabase could not save class data.');
+      if (!response.ok) throw new Error(result.error || 'The secure service could not save class data.');
       committed = true;
       const current = snapshotFor(user);
       lastServerSnapshot = pending;
@@ -165,8 +165,8 @@ export async function saveState() {
     if (!saved && !warned) { warned = true; import('./ui.js').then((ui) => ui.toast('Your latest changes are still waiting to save. Check your connection and try again.', 'err')); }
     return saved;
   } catch (error) {
-    console.warn('Supabase class data save failed:', error.message);
-    if (!warned) { warned = true; import('./ui.js').then((ui) => ui.toast('Your latest changes could not be saved to Supabase. Check your connection.', 'err')); }
+    console.warn('Class data save failed:', error.message);
+    if (!warned) { warned = true; import('./ui.js').then((ui) => ui.toast('Your latest changes could not be saved. Check your connection.', 'err')); }
     return false;
   } finally { saveFlight = null; }
 }

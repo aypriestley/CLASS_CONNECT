@@ -44,7 +44,7 @@ async function boot() {
 // [pattern, view, access]  access: 'public' | 'auth' | 'student' | 'leader'
 setRoutes([
   ['/', pub.landing, 'public'], ['/account-type', pub.accountType, 'public'], ['/register/student', pub.registerStudent, 'public'],
-  ['/register/leader', pub.registerLeader, 'public'], ['/login', pub.loginView, 'public'], ['/forgot', pub.forgot, 'public'], ['/join/:code', pub.joinByCode, 'public'], ['/directory', pub.directory, 'any'],
+  ['/register/leader', pub.registerLeader, 'public'], ['/login', pub.loginView, 'public'], ['/forgot', pub.forgot, 'public'], ['/join/:code', pub.joinByCode, 'public'], ['/directory', pub.directory, 'any'], ['/privacy', pub.privacy, 'public'],
   ['/status', pub.status, 'applicant'], ['/setup', setup, 'founder'],
   ['/home', home, 'student'], ['/contact-rep', msg.contactRep, 'student'],
   ['/chat', msg.chatHub, 'member'], ['/chat/general', msg.chat, 'member'], ['/chat/g/:id', msg.groupChat, 'member'],
@@ -83,7 +83,7 @@ function guard(path, route) {
   if (u.role === 'leader' && c?.status === 'setup' && !u.isAdmin) return path === '/setup' ? null : '/setup';
   if (a === 'public') return u.role === 'leader' ? '/leader' : '/home';
   if (a === 'applicant') return u.role === 'leader' ? '/leader' : '/home';
-  if (a === 'founder') return u.founding && c?.status === 'setup' ? null : '/leader';
+  if (a === 'founder') return (u.founding || u.bootstrapLeader) && c?.status === 'setup' ? null : '/leader';
   if (a === 'student') return isLeader(u) ? (path === '/contact-rep' ? '/leader/inbox' : '/leader') : null;
   if (a === 'leader') return isLeader(u) ? null : '/home';
   return null;

@@ -2,7 +2,7 @@
 import { canReadFile, createFileSignature, env, guard, getFileMetadata, provider, readJson, send, verifyUser } from './_lib.js';
 export default async function handler(req, res) {
   if (!guard(req, res, { max: 50 })) return;
-  if (provider() !== 'supabase') return send(res, 503, { error: 'Supabase Storage is not available.' });
+  if (provider() !== 'supabase') return send(res, 503, { error: 'Private file storage is not available.' });
   const user = await verifyUser(req);
   if (!user) return send(res, 401, { error: 'Sign in first.' });
   let input;

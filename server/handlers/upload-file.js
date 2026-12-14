@@ -4,7 +4,7 @@ import { MAX_BYTES, allowedType, assertUploadAllowed, env, getProfile, guard, ob
 export const config = { api: { bodyParser: { sizeLimit: '4mb' } } };
 export default async function handler(req, res) {
   if (!guard(req, res, { max: 12 })) return;
-  if (provider() !== 'supabase') return send(res, 503, { error: 'Supabase Storage is not available.' });
+  if (provider() !== 'supabase') return send(res, 503, { error: 'Private file storage is not available.' });
   const user = await verifyUser(req);
   if (!user) return send(res, 401, { error: 'Sign in first.' });
   let input;

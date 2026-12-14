@@ -240,7 +240,7 @@ export default async function handler(req, res) {
         if (Date.now() - (opened.get(k) || 0) > 3600000) { opened.set(k, Date.now()); await audit(user, 'open-community', { communityId, name: data.community ? `${data.community.school} · ${data.community.dept} ${data.community.level}L` : '' }); }
       }
       return send(res, 200, { data: visibleClassData(user, data.data || {}), community: data.community || null, notifications: data.notifications?.[user.id] || [], sha: record.sha || null, updatedAt: data.updatedAt || null });
-    } catch (e) { return send(res, 503, { error: e.message || 'Could not load class data from Supabase.' }); }
+    } catch (e) { return send(res, 503, { error: e.message || 'Could not load class data from the secure service.' }); }
   }
   if (!guard(req, res, { max: 60 })) return;
   try {
@@ -279,5 +279,5 @@ export default async function handler(req, res) {
     const saved = await readStoreJson(path);
     await notifyNewMessages({ communityId, previousData, nextData: input.data, accounts }).catch((error) => console.warn('Push notification fan-out failed:', error.message));
     return send(res, 200, { ok: true, sha: saved.sha, updatedAt: next.updatedAt });
-  } catch (e) { return send(res, 503, { error: e.message || 'Could not save class data to Supabase.' }); }
+  } catch (e) { return send(res, 503, { error: e.message || 'Could not save class data to the secure service.' }); }
 }

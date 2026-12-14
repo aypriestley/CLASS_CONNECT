@@ -163,7 +163,7 @@ const routeEntry=(await import('../api/[...path].js')).default;
 const response={headers:{},setHeader(k,v){this.headers[k]=v},end(v){this.body=v}};
 await routeEntry({method:'GET',query:{path:'config'},headers:{}},response);
 assert.equal(response.statusCode,200,'Catch-all routes the existing /api/config URL');
-assert.equal(JSON.parse(response.body).provider,'supabase');
+assert.equal(JSON.parse(response.body).remoteConfigured,false,'Public runtime config does not expose the backend provider');
 const {VIP_PLANS}=await import('../server/handlers/_vip.js');
 assert.equal(VIP_PLANS.monthly.amount,100000);assert.equal(VIP_PLANS.yearly.amount,1000000);
 const studentId='11111111-1111-4111-8111-111111111111', leaderId='22222222-2222-4222-8222-222222222222', otherId='33333333-3333-4333-8333-333333333333';
