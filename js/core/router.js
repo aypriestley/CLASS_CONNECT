@@ -36,12 +36,8 @@ export function go(path, { replace = false } = {}) {
   if (replace) { replacing = true; location.replace('#' + path); }
   else location.hash = path;
 }
-/** Go back one screen: use real history when the previous screen is the wanted one, otherwise replace with the parent. */
-export function back(fallback = '/') {
-  const prev = trail[trail.length - 2];
-  if (prev !== undefined && prev === fallback) { appBack = true; history.back(); return; }
-  go(fallback, { replace: true });
-}
+/** Header back arrows route directly to their declared parent, independent of browser history. */
+export function back(fallback = '/') { go(fallback, { replace: true }); }
 document.addEventListener('click', (e) => {
   const a = e.target.closest?.('a[data-back]');
   if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;

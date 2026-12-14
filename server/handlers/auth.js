@@ -1,4 +1,4 @@
-import { randomBytes, scrypt as scryptCb, timingSafeEqual, createHmac } from 'node:crypto';
+import { randomBytes, scrypt as scryptCb, timingSafeEqual, createHmac, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { env, send, readJson, guard, getAccounts, upsertAccount, removeSelfAccount, createLeaderApproval, updateLeaderApproval, inviteCode } from './_lib.js';
 const scrypt = promisify(scryptCb);
@@ -23,7 +23,8 @@ async function recoveryMatches(account,code){if(!account?.recoveryHash||!account
 const roleName = r => r === 'leader' ? 'Leader' : 'Student';
 const wantedRole = input => input.role === 'leader' ? 'leader' : 'student';
 export const oneAccountMessage = 'You already have a CLASS CONNECT account. Nobody can have two accounts.';
-const normCourse = value => String(value || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+const normCourse = value => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+const directoryId = (kind,key) => `${kind}_${createHash('sha256').update(String(key)).digest('hex').slice(0,24)}`;
 const usernameTaken = (res,username) => send(res,409,{code:'USERNAME_TAKEN',error:`The username “${username}” already exists. Please choose another username.`});
 const isUsernameConflict = error => error?.code === '23505' && /username/i.test(error?.constraint || '');
 async function saveAccountOrRespond(res,account){try{await upsertAccount(account);return true;}catch(error){if(isUsernameConflict(error)){usernameTaken(res,account.username);return false;}throw error;}}
@@ -34,6 +35,15 @@ function makeDirectory(accounts, currentUser = null) {
   if (!seen.has(a.communityId)) seen.set(a.communityId, {id:a.communityId,schoolId:a.schoolId,deptId:a.deptId,level:a.level,school:a.school,dept:a.dept,status:a.communityStatus||'setup',hasActiveLeader:accounts.some(x=>x.communityId===a.communityId&&x.role==='leader'&&x.status==='active'),founderId:(accounts.find(x=>x.communityId===a.communityId&&x.founding&&x.status==='active')||a).id,description:'',courses:['General'],features:{questions:true,answers:true,announcements:true,ghost:true,reviewAnswers:true},settings:{},setupStep:a.setupStep||1});
  }
  const communities=[...seen.values()];
+ const schoolIds=new Map(), deptIds=new Map();
+ for(const c of communities){
+  const schoolKey=normCourse(c.school)||`id:${c.schoolId||''}`;
+  if(!schoolIds.has(schoolKey))schoolIds.set(schoolKey,c.schoolId||directoryId('school',schoolKey));
+  c.schoolId=schoolIds.get(schoolKey);
+  const deptKey=`${c.schoolId}\0${normCourse(c.dept)||`id:${c.deptId||''}`}`;
+  if(!deptIds.has(deptKey))deptIds.set(deptKey,c.deptId||directoryId('department',deptKey));
+  c.deptId=deptIds.get(deptKey);
+ }
  const schools=[...new Map(communities.map(c=>[c.schoolId,{id:c.schoolId,name:c.school,key:String(c.school||'').toLowerCase()}])).values()];
  const departments=[...new Map(communities.map(c=>[c.deptId,{id:c.deptId,schoolId:c.schoolId,name:c.dept,key:String(c.dept||'').toLowerCase()}])).values()];
  const users=currentUser?.isAdmin ? accounts.map(publicUser) : (currentUser?.communityId ? accounts.filter(a=>a.communityId===currentUser.communityId).map(publicUser) : []);
@@ -79,13 +89,17 @@ async function handler(req,res) {
    let community=null, schoolId=null, deptId=null, founding=false, status='active';
    if(role==='leader'){
      if(!school || !dept || !Number.isInteger(level) || level<100) return send(res,400,{error:'Choose a valid school, department and level.'});
+     const sameSchool=db.accounts.find(a=>normCourse(a.school)===normCourse(school)&&a.schoolId);
+     const sameDept=db.accounts.find(a=>normCourse(a.school)===normCourse(school)&&normCourse(a.dept)===normCourse(dept)&&a.deptId);
      const sameCourse=db.accounts.filter(a=>a.role==='leader'&&a.communityId&&normCourse(a.school)===normCourse(school)&&normCourse(a.dept)===normCourse(dept)&&Number(a.level)===level);
      const activeLeader=sameCourse.find(a=>a.status==='active');
      community=activeLeader || sameCourse[0] || null;
      if(activeLeader && !wantsAdmin) status='pending';
      else { founding=true; status='active'; }
-     if(!community) community={communityId:randomBytes(16).toString('hex'),schoolId:randomBytes(8).toString('hex'),deptId:randomBytes(8).toString('hex'),communityStatus:'setup',setupStep:1};
-     schoolId=community.schoolId;deptId=community.deptId;
+     if(!community) community={communityId:randomBytes(16).toString('hex'),schoolId:null,deptId:null,communityStatus:'setup',setupStep:1};
+     schoolId=sameSchool?.schoolId||community.schoolId||randomBytes(8).toString('hex');
+     deptId=sameDept?.deptId||community.deptId||randomBytes(8).toString('hex');
+     community.schoolId=schoolId;community.deptId=deptId;
    } else {
      community=db.accounts.find(a=>a.role==='leader'&&a.communityId===input.communityId);
      if(!community) return send(res,400,{error:'That class community could not be found. Ask a class leader to create it first.'});
