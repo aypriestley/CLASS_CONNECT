@@ -23,6 +23,8 @@ assert.match(auth,/USERNAME_TAKEN/,'Username conflicts have a stable client erro
 assert.match(auth,/i!==index&&String\(a\.username\|\|''\)\.toLowerCase\(\)===username\.toLowerCase\(\)/,'Profile username updates check platform-wide conflicts');
 const publicAuth=readFileSync('js/views/public.js','utf8');
 assert.match(publicAuth,/USERNAME_TAKEN[\s\S]*fieldErr\(f, 'username', e\.message\)/,'Registration shows a duplicate username on the username field');
+assert.match(publicAuth,/data-a="cancel-leader-application"/,'Pending leaders can cancel their application');
+assert.match(publicAuth,/await deleteAccount\(\)/,'Cancelling a pending leader application removes only the signed-in account');
 const usernameMigration=readFileSync('supabase-username-global-unique.sql','utf8');
 assert.match(usernameMigration,/create unique index if not exists cc_accounts_username_unique[\s\S]*lower\(username\)/i,'The checked-in SQL rule is case-insensitive and global');
 assert.doesNotMatch(usernameMigration,/create\s+unique\s+index\s+if\s+not\s+exists\s+cc_accounts_username_per_community/i,'The SQL file no longer reinstates the conflicting per-community policy');
@@ -78,6 +80,20 @@ assert.doesNotMatch(usernameMigration,/create\s+unique\s+index\s+if\s+not\s+exis
   assert.equal(res.statusCode,200,'A signed-in non-admin can delete their account');assert.equal(calls,1,'Self-delete uses one database request');assert.match(res.headers['set-cookie'],/Max-Age=0/,'Successful deletion clears the session cookie');
  }finally{globalThis.fetch=oldFetch;for(const[k,v]of Object.entries({SUPABASE_URL:oldEnv.url,SUPABASE_SERVICE_ROLE_KEY:oldEnv.key,AUTH_SECRET:oldEnv.secret})){if(v===undefined)delete process.env[k];else process.env[k]=v;}}
 }
+{
+ const oldEnv={url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SERVICE_ROLE_KEY,secret:process.env.AUTH_SECRET},oldFetch=globalThis.fetch;
+ process.env.SUPABASE_URL='https://class-connect-test.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='test-service-role-key-long-enough';process.env.AUTH_SECRET='test-auth-secret-that-is-long-enough-for-the-test';
+ const accounts=[
+  {id:'leader-1',username:'LeaderOne',password_hash:'x',password_salt:'y',role:'leader',status:'active',is_admin:false,community_id:'community-1',school:'Federal University of Technology Akure',department:'Electrical Engineering',level:100,account_data:{schoolId:'school-one',deptId:'dept-electrical',communityStatus:'published',founding:true}},
+  {id:'leader-2',username:'LeaderTwo',password_hash:'x',password_salt:'y',role:'leader',status:'active',is_admin:false,community_id:'community-2',school:'Federal university of Technology Akure',department:'Computer Science',level:100,account_data:{schoolId:'school-duplicate',deptId:'dept-computer',communityStatus:'published',founding:true}},
+ ];
+ try{
+  let saved=null;globalThis.fetch=async(_url,options={})=>{if(options.method==='POST'){saved=JSON.parse(options.body)[0];return new Response('',{status:201});}return new Response(JSON.stringify(accounts),{status:200,headers:{'content-type':'application/json'}});};
+  const res={headers:{},setHeader(k,v){this.headers[k]=v;},end(body){this.body=body;}};
+  await authHandler({method:'POST',headers:{host:'class-connect.local',origin:'http://class-connect.local','x-forwarded-for':'198.51.100.212'},body:{action:'register',username:'NewLeader',password:'StrongPass123',email:'new-leader@example.com',role:'leader',schoolName:'FEDERAL UNIVERSITY OF TECHNOLOGY, AKURE',departmentName:'Mechatronics Engineering',level:100,position:'Class Representative'}},res);
+  const body=JSON.parse(res.body);assert.equal(res.statusCode,201,'A leader can add a department under an existing school');assert.equal(saved.account_data.schoolId,'school-one','A new department reuses the existing school ID');assert.equal(body.directory.schools.length,1,'Case-variant legacy school records are presented as one school');assert.ok(body.directory.communities.every(c=>c.schoolId==='school-one'),'Directory communities use the canonical school ID');
+ }finally{globalThis.fetch=oldFetch;for(const[k,v]of Object.entries({SUPABASE_URL:oldEnv.url,SUPABASE_SERVICE_ROLE_KEY:oldEnv.key,AUTH_SECRET:oldEnv.secret})){if(v===undefined)delete process.env[k];else process.env[k]=v;}}
+}
 const cleanup=readFileSync('server/handlers/cleanup-messages.js','utf8');
 assert.match(cleanup,/RETENTION_MS=60\*24\*60\*60\*1000/);assert.match(cleanup,/deleteStoredFile/);
 console.log('API contract checks passed. Live Supabase, Paystack and Vercel tests require deployment credentials and are not simulated here.');
@@ -99,7 +115,7 @@ const pwaSource=readFileSync('js/core/pwa.js','utf8');
 assert.match(pwaSource,/beforeinstallprompt/,'PWA captures native install prompts');
 assert.match(pwaSource,/navigator\.serviceWorker\.register\('\/sw\.js'\)/,'PWA registers its service worker');
 assert.doesNotMatch(pwaSource,/addEventListener\('load'/,'PWA setup does not wait for a load event that may have already fired');
-assert.match(readFileSync('sw.js','utf8'),/cc-v25-discussion-refresh/,'PWA cache version changes when install assets change');
+assert.match(readFileSync('sw.js','utf8'),/cc-v26-leader-recovery/,'PWA cache version changes when install assets change');
 assert.match(readFileSync('sw.js','utf8'),/addEventListener\('push'/,'Service worker displays background push notifications');
 assert.match(pwaSource,/enablePushNotifications/,'Account can opt in to push notifications');
 const storageSource=readFileSync('js/core/storage.js','utf8');
@@ -315,10 +331,13 @@ console.log('Catch-all dispatch and VIP price checks passed.');
 assert.match(chatSource,/getMessages:\s*\(\)\s*=>\s*live\(\)\.messages/,'Group chat reads its messages fresh after every sync');
 assert.doesNotMatch(chatSource,/getMessages:\s*\(\)\s*=>\s*g\.messages/,'Group chat never holds a stale group object');
 assert.match(chatUiSource,/still inside the tap/,'Sending clears the box immediately and keeps the keyboard open');
-assert.match(readFileSync('js/core/router.js','utf8'),/export function back\(/,'Back arrows use the in-app navigation trail');
 const routerSource=readFileSync('js/core/router.js','utf8');
+assert.match(routerSource,/export function back\(fallback = '\/'\) \{ go\(fallback, \{ replace: true \}\); \}/,'Header back arrows route directly to their declared parent');
 assert.match(routerSource,/goingBack && to > 0/,'Phone Back normalizes nested screens to Home');
 assert.match(routerSource,/without our ccIdx marker/,'Unstamped mobile history preserves Login and Sign Up routes');
+const storeSource=readFileSync('js/core/store.js','utf8');
+assert.match(storeSource,/joinableLevels = \(deptId\) => \[\.\.\.new Set\(/,'Published class levels are not duplicated in community selectors');
+assert.match(storeSource,/registeredLevels = \(deptId\) => \[\.\.\.new Set\(/,'Registered class levels are not duplicated in registration selectors');
 assert.match(readFileSync('js/core/ui.js','utf8'),/popstate/,'The phone Back button closes open sheets');
 assert.match(readFileSync('js/core/ui.js','utf8'),/cc-sheet-history-pop/,'Sheet history consumption is announced to the router');
 assert.match(readFileSync('js/core/router.js','utf8'),/sheetPops/,'Router ignores popstates already consumed by sheets');

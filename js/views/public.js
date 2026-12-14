@@ -7,7 +7,7 @@ import { registerForms, registerChanges, registerInputs } from '../core/events.j
 import { themeToggle } from '../core/theme.js';
 import { installButton } from '../core/pwa.js';
 import { enterExample } from '../core/sandbox.js';
-import { signUpAccount, signInAccount, signOutAccount, authConfigured, authStatusMessage, resubmitLeaderApplication, resolveInvite, resetPassword } from '../core/auth.js';
+import { signUpAccount, signInAccount, signOutAccount, deleteAccount, authConfigured, authStatusMessage, resubmitLeaderApplication, resolveInvite, resetPassword } from '../core/auth.js';
 import {
   S, LEVELS, POSITIONS, me, communityOf, findCommunity, logout,
   membersOf, positionOf, communityName, cleanName, schoolMatch, deptMatch, joinableSchools, joinableDepts, joinableLevels, registeredSchools, registeredDepts, registeredLevels,
@@ -369,11 +369,17 @@ export const status = {
     <div class="timeline">${step('done', 'Application submitted', ago(u.appliedAt || Date.now()))}
       ${rejected ? step('done', 'Reviewed', 'A leader reviewed your application') + step('now', 'Not approved', 'You have no leader access') : step('now', 'Waiting for review', `An authorised leader of ${esc(c ? communityName(c) : 'the community')} will decide`) + step('', 'Decision', "You'll be notified here")}</div>
     <div class="card flat"><div class="kv"><span>Community</span><span>${esc(c ? `${c.school} · ${communityName(c)}` : '')}</span></div><div class="kv"><span>Position applied for</span><span>${esc(positionOf(u))}</span></div><div class="kv"><span>Access</span><span>${rejected ? 'None' : 'No admin access until approved'}</span></div></div>
-    <div class="stack" style="margin-top:16px">${rejected ? `<button class="btn orange block" data-a="reapply">Apply again</button>` : `<button class="btn primary block" data-a="refresh-status">Check status</button>`}<button class="btn outline block" data-a="do-logout">Log out</button></div></div></div>`;
+    <div class="stack" style="margin-top:16px">${rejected ? `<button class="btn orange block" data-a="reapply">Apply again</button>` : `<button class="btn primary block" data-a="refresh-status">Check status</button><button class="btn danger-o block" data-a="cancel-leader-application">Cancel application &amp; delete account</button>`}<button class="btn outline block" data-a="do-logout">Log out</button></div></div></div>`;
   },
 };
 registerActions({
   'refresh-status': async () => { try { const sbUser = await import('../core/auth.js'); const u = await sbUser.hydrateSignedInUser(); if (u?.status === 'active') { toast('You were approved!', 'ok'); go(accountRoute(u)); } else { toast('Still pending.'); rerender(); } } catch (e) { toast(e.message || 'Could not refresh your application.', 'err'); } },
+  'cancel-leader-application': async (el) => {
+    if (!(await confirmDialog({ title: 'Cancel leader application?', message: 'This permanently removes your pending application and this account. You can then register again with the correct account type.', confirmLabel: 'Cancel application & delete account', danger: true }))) return;
+    const label = el.textContent; el.disabled = true; el.setAttribute('aria-busy', 'true'); el.textContent = 'Cancelling application…';
+    try { await deleteAccount(); logout(); go('/', { replace: true }); toast('Your application and account have been deleted.', 'ok'); }
+    catch (e) { if (el.isConnected) { el.disabled = false; el.removeAttribute('aria-busy'); el.textContent = label; } toast(e.message || 'Could not cancel the application.', 'err'); }
+  },
   reapply: async () => {
     if (!(await confirmDialog({ title: 'Apply again?', message: 'This sends a new application to the community leaders.', confirmLabel: 'Apply again' }))) return;
     try { await resubmitLeaderApplication(); toast('Your application has been resubmitted.', 'ok'); rerender(); } catch (e) { toast(e.message || 'Could not resubmit the application.', 'err'); }
