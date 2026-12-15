@@ -1,5 +1,5 @@
 // CLASS CONNECT service worker: precaches the complete first-party app shell.
-const VERSION = 'cc-v27-mobile-rendering-fix';
+const VERSION = 'cc-v28-chat-preview-edit-fix';
 const SHELL = [
   '/',
   '/index.html',
