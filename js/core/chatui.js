@@ -214,7 +214,24 @@ export function mountChat(root, cfg) {
       }
       else if (b.dataset.k === 'edit') {
         if (!isVip(S.users.find((u) => u.id === cfg.me?.())) || m.senderId !== cfg.me?.() || m.type !== 'text') return toast('Message editing is a VIP privilege.', 'err');
-        openForm({ title: 'Edit your message', submitLabel: 'Save changes', values: { text: m.text || '' }, fields: [{ name: 'text', label: 'Message', type: 'textarea', rows: 4, max: 4000, required: true }], onSubmit: (v) => { const next = String(v.text || '').trim(); if (!next) return { text: 'Message cannot be empty.' }; m.text = next; m.editedAt = Date.now(); refresh(); toast('Message updated.', 'ok'); } });
+        openForm({ title: 'Edit your message', submitLabel: 'Save changes', values: { text: m.text || '' }, fields: [{ name: 'text', label: 'Message', type: 'textarea', rows: 4, max: 4000, required: true }], onSubmit: async (v) => {
+          const next = String(v.text || '').trim();
+          if (!next) return { text: 'Message cannot be empty.' };
+          if (next === m.text) return;
+          const previous = { text: m.text, editedAt: m.editedAt };
+          m.text = next;
+          m.editedAt = Date.now();
+          try {
+            if (!cfg.onEdit || !(await cfg.onEdit(m))) throw new Error('Your changes could not be saved. Check your connection and try again.');
+          } catch (error) {
+            m.text = previous.text;
+            m.editedAt = previous.editedAt;
+            refresh();
+            return error.message || 'Your changes could not be saved. Check your connection and try again.';
+          }
+          refresh();
+          toast('Message updated.', 'ok');
+        } });
       }
       else if (b.dataset.k === 'copy') { navigator.clipboard?.writeText(m.text).then(() => toast('Copied.', 'ok'), () => toast('Copy not available.', 'err')); }
       else cfg.onAction?.(b.dataset.k, m, { refresh });

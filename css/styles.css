@@ -530,6 +530,8 @@ button.tile{font:inherit;font-weight:650;font-size:13px}
 .msg.flash .bubble{animation:flash 1.4s ease}
 @keyframes flash{0%,60%{box-shadow:0 0 0 4px var(--orange)}100%{box-shadow:0 0 0 0 transparent}}
 .chat-item{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--hair);color:var(--ink);width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left}
+.chat-item>.li-t{flex:1;min-width:0;overflow:hidden}
+.chat-item>.li-t small{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;overflow-wrap:normal}
 .chat-item:last-child{border-bottom:0}
 .chat-item:hover{background:var(--teal-tint)}
 .inbox-li .badge{margin-left:6px}
